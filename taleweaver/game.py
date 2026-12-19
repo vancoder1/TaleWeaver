@@ -2,6 +2,7 @@ import json
 from typing import Dict, List, Optional
 
 import groq
+import requests
 from deep_translator import GoogleTranslator
 from deep_translator.exceptions import NotValidLength, RequestError, TooManyRequests, TranslationNotFound
 
@@ -90,9 +91,10 @@ class Game:
         except groq.APIError as e:
             logger.error(f"Failed to get a reply from Groq: {e}")
             raise GameError(self._message('error_ai_generation'))
+        translated_reply = self._translate(reply, 'en', story.language)
         story.messages = messages + [{'role': 'assistant', 'content': reply}]
         self._summarize_old_messages()
-        return self._translate(reply, 'en', story.language)
+        return translated_reply
 
     def _summarize_old_messages(self) -> None:
         story = self._current_story()
@@ -119,10 +121,14 @@ class Game:
         if source == target:
             return text
         try:
-            return GoogleTranslator(source=source, target=target).translate(text)
-        except (NotValidLength, RequestError, TooManyRequests, TranslationNotFound) as e:
+            # Text with no words in it comes back as None
+            return self._translate_with_google(text, source, target) or text
+        except (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException) as e:
             logger.error(f"Failed to translate from {source} to {target}: {e}")
             return text
+
+    def _translate_with_google(self, text: str, source: str, target: str) -> Optional[str]:
+        return GoogleTranslator(source=source, target=target).translate(text)
 
     def _translate_message(self, message: Dict[str, str], source: str, target: str) -> Dict[str, str]:
         return {'role': message['role'], 'content': self._translate(message['content'], source, target)}
