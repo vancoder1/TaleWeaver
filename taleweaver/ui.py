@@ -33,7 +33,7 @@ def build_ui(game: Game) -> gr.Blocks:
                         start_button = gr.Button('Start', variant='primary')
                     with gr.Column():
                         gr.Markdown('### Saved stories')
-                        saved_stories = gr.Dropdown(label='Story', choices=game.list_stories())
+                        saved_stories = gr.Dropdown(label='Story', choices=game.list_stories(), value=None)
                         load_button = gr.Button('Load')
 
             with gr.Tab('Play', id='play'):
@@ -75,7 +75,7 @@ def build_ui(game: Game) -> gr.Blocks:
         def show_story_language(name: str) -> Any:
             if not name:
                 return gr.skip()
-            return game.story_language(name)
+            return game.story_language(name) or gr.skip()
 
         @_show_errors
         def act(text: str) -> Any:

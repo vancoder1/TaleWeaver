@@ -13,6 +13,7 @@ from taleweaver.storyteller import Storyteller
 from loguru import logger
 
 CONTINUE_PROMPT = 'Continue the story.'
+TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException)
 
 
 class GameError(Exception):
@@ -42,15 +43,20 @@ class Game:
         self.story = story
         logger.info(f"Started story {name}")
 
-    def story_language(self, name: str) -> str:
+    def story_language(self, name: str) -> Optional[str]:
         language_code = self._load_story(name).language
-        return next(language for language, code in self.config.get('game_options.languages').items() if code == language_code)
+        return next((language for language, code in self.config.get('game_options.languages').items() if code == language_code), None)
 
     def load(self, name: str, language: str) -> None:
         story = self._load_story(name)
         language_code = self._language_code(language)
         if story.language != language_code:
-            story.chat = [self._translate_message(message, story.language, language_code) for message in story.chat]
+            try:
+                story.chat = [self._translate_message(message, story.language, language_code) for message in story.chat]
+            except TRANSLATION_ERRORS as e:
+                # Half a translation would leave the story mixed, so keep it as it was
+                logger.error(f"Failed to translate story {name}: {e}")
+                raise GameError(self._message('error_translation'))
             story.language = language_code
             story.save(self._stories_dir())
         self.story = story
@@ -121,20 +127,23 @@ class Game:
                 f"Story so far: {story.summary or 'It is just starting.'}")
 
     def _translate(self, text: str, source: str, target: str) -> str:
-        if source == target:
-            return text
         try:
-            # Text with no words in it comes back as None
-            return self._translate_with_google(text, source, target) or text
-        except (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException) as e:
+            return self._translate_or_raise(text, source, target)
+        except TRANSLATION_ERRORS as e:
             logger.error(f"Failed to translate from {source} to {target}: {e}")
             return text
 
     def _translate_with_google(self, text: str, source: str, target: str) -> Optional[str]:
         return GoogleTranslator(source=source, target=target).translate(text)
 
+    def _translate_or_raise(self, text: str, source: str, target: str) -> str:
+        if source == target:
+            return text
+        # Text with no words in it comes back as None
+        return self._translate_with_google(text, source, target) or text
+
     def _translate_message(self, message: Dict[str, str], source: str, target: str) -> Dict[str, str]:
-        return {'role': message['role'], 'content': self._translate(message['content'], source, target)}
+        return {'role': message['role'], 'content': self._translate_or_raise(message['content'], source, target)}
 
     def _load_story(self, name: str) -> Story:
         if not name or not is_valid_name(name):

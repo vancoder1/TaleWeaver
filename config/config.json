@@ -31,6 +31,7 @@
         "error_story_not_found": "There's no saved story with that name.",
         "error_story_broken": "That story's save file is broken and can't be loaded.",
         "error_no_story": "Start or load a story first.",
-        "error_character_name": "Your character needs a name."
+        "error_character_name": "Your character needs a name.",
+        "error_translation": "Couldn't translate the story right now, so it's kept in its own language. Try again later."
     }
 }
