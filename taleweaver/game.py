@@ -1,4 +1,3 @@
-import json
 from typing import Dict, List, Optional
 
 import groq
@@ -153,7 +152,7 @@ class Game:
             return Story.load(self._stories_dir(), name)
         except FileNotFoundError:
             raise GameError(self._message('error_story_not_found'))
-        except (json.JSONDecodeError, TypeError) as e:
+        except (ValueError, TypeError) as e:
             logger.error(f"Failed to read story {name}: {e}")
             raise GameError(self._message('error_story_broken'))
 

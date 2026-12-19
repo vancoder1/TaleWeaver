@@ -5,7 +5,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Dict, List
 
 # The name becomes a file name, so no slashes, dots or other surprises
-STORY_NAME = re.compile(r'[\w -]{1,100}')
+STORY_NAME = re.compile(r'[\w -]{1,50}')
 
 
 @dataclass
