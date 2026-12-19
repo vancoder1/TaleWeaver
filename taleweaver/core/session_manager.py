@@ -5,8 +5,8 @@ import aiofiles
 from typing import Dict, List, Tuple, Any, Optional, Callable, Awaitable
 from loguru import logger
 
-from utils.json_handler import JsonHandler
-from utils import constants
+from taleweaver.utils.json_handler import JsonHandler
+from taleweaver.utils import constants
 
 class SessionManager:
     def __init__(self, json_handler: JsonHandler, chat_history_base_dir: str):

@@ -2,9 +2,9 @@ import os
 import asyncio
 import threading
 from loguru import logger
-from utils.logging_config import setup_logging
-from core.server import Server
-from ui.gradio_ui import create_gradio_interface
+from taleweaver.utils.logging_config import setup_logging
+from taleweaver.core.server import Server
+from taleweaver.ui.gradio_ui import create_gradio_interface
 
 async def main():
     setup_logging()

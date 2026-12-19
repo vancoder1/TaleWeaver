@@ -1,11 +1,11 @@
 from typing import Dict, List, Tuple, Any, Optional
 from loguru import logger
 
-from utils.json_handler import JsonHandler
-from core.model import Player
+from taleweaver.utils.json_handler import JsonHandler
+from taleweaver.core.model import Player
 from deep_translator import GoogleTranslator
-from core.ai_client_manager import AIClientManager
-from core.session_manager import SessionManager
+from taleweaver.core.ai_client_manager import AIClientManager
+from taleweaver.core.session_manager import SessionManager
 
 class Server:
     def __init__(self):

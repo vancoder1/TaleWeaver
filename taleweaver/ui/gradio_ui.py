@@ -1,6 +1,6 @@
 import gradio as gr
-from utils import constants
-from core.server import Server
+from taleweaver.utils import constants
+from taleweaver.core.server import Server
 from loguru import logger
 import json 
 

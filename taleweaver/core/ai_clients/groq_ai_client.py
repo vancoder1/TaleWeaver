@@ -11,7 +11,7 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.messages import BaseMessage
 
-from .ai_provider_interface import AIProviderInterface
+from taleweaver.core.ai_clients.ai_provider_interface import AIProviderInterface
 
 class GroqAIClient(AIProviderInterface):
     def __init__(self, model: str, system_prompt: str, session_id: str, history_dir: str,

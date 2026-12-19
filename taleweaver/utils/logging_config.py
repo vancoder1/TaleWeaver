@@ -1,7 +1,7 @@
 from loguru import logger
 import sys
 import os
-from utils import constants
+from taleweaver.utils import constants
 
 def setup_logging():
     logger.remove() # Remove any default handlers

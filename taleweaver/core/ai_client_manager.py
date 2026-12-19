@@ -1,19 +1,13 @@
 from loguru import logger
 from typing import Dict, Any, List, Type
 
-from core.ai_clients.ai_provider_interface import AIProviderInterface
-from core.ai_clients.groq_ai_client import GroqAIClient
-# from core.ai_clients.gemini_ai_client import GeminiAIClient
-# from core.ai_clients.ollama_ai_client import OllamaAIClient
-# from core.ai_clients.openai_ai_client import OpenAIAIClient
+from taleweaver.core.ai_clients.ai_provider_interface import AIProviderInterface
+from taleweaver.core.ai_clients.groq_ai_client import GroqAIClient
 
-from utils.json_handler import JsonHandler
+from taleweaver.utils.json_handler import JsonHandler
 
 CLIENT_REGISTRY: Dict[str, Type[AIProviderInterface]] = {
     "groq": GroqAIClient,
-    # "gemini": GeminiAIClient, # Add when implemented
-    # "ollama": OllamaAIClient, # Add when implemented
-    # "openai": OpenAIAIClient, # Add when implemented
 }
 
 class AIClientManager:
