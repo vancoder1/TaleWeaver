@@ -54,7 +54,7 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
     ```sh
     .\start_server_windows.bat
     ```
-    On other systems, run `python -m taleweaver` from the project folder. TaleWeaver opens in your browser.
+    On other systems, run `pip install -r requirements.txt` once, then `python -m taleweaver` from the project folder. TaleWeaver opens in your browser.
 
 2. **Add your Groq API key**: get one at [console.groq.com](https://console.groq.com/keys) and put it in **Settings**. It's saved to `config/settings.json`, which git ignores, so it never gets pushed.
 
