@@ -72,6 +72,12 @@ def build_ui(game: Game) -> gr.Blocks:
             return game.story.chat, gr.Tabs(selected='play')
 
         @_show_errors
+        def show_story_language(name: str) -> Any:
+            if not name:
+                return gr.skip()
+            return game.story_language(name)
+
+        @_show_errors
         def act(text: str) -> Any:
             if not text.strip():
                 return gr.skip(), gr.skip()
@@ -94,7 +100,10 @@ def build_ui(game: Game) -> gr.Blocks:
             gr.Info('AI settings saved.')
 
         # One story is played at a time, so these never run side by side
-        start_button.click(start, [story_name, setting, language], [chat, saved_stories, tabs], concurrency_id='story')
+        start_button.click(start, [story_name, setting, language], [chat, saved_stories, tabs], concurrency_id='story').success(
+            continue_story, None, chat, concurrency_id='story')
+        # Loading in another language translates the whole chat, so only do it when the player picks one
+        saved_stories.change(show_story_language, saved_stories, language)
         load_button.click(load, [saved_stories, language], [chat, tabs], concurrency_id='story')
         act_button.click(act, action, [chat, action], concurrency_id='story')
         action.submit(act, action, [chat, action], concurrency_id='story')
