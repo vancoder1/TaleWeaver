@@ -12,12 +12,12 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 ## 🖥️ System Requirements
 
 ### Minimum Requirements:
-- **Python**: Version 3.12
+- **Python**: Version 3.13
 - **RAM**: 4GB
 - **Free Disk Space**: 500MB
 
 ### Recommended Requirements:
-- **Python**: Version 3.12
+- **Python**: Version 3.13
 - **RAM**: 8GB or more
 - **Free Disk Space**: 1GB
 
@@ -28,7 +28,7 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 
 ### Prerequisites
 
-1. **Python 3.12**: Ensure Python is installed on your system. You can download it from [python.org](https://www.python.org/).
+1. **Python 3.13**: Ensure Python is installed on your system. You can download it from [python.org](https://www.python.org/).
 
 2. **Miniconda**: Ensure Miniconda is installed. Don't forget to check `Add to PATH` during installation. Download it here [Miniconda](https://docs.anaconda.com/free/miniconda/index.html).
 
