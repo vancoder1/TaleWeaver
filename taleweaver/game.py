@@ -1,0 +1,171 @@
+from typing import Dict, List, Optional
+
+import groq
+import requests
+from deep_translator import GoogleTranslator
+from deep_translator.exceptions import NotValidLength, RequestError, TooManyRequests, TranslationNotFound
+
+from taleweaver.config import Config
+from taleweaver.story import Story, is_valid_name, list_stories, story_exists
+from taleweaver.storyteller import Storyteller
+
+from loguru import logger
+
+CONTINUE_PROMPT = 'Continue the story.'
+TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException)
+
+
+class GameError(Exception):
+    pass
+
+
+class Game:
+    def __init__(self, config: Config):
+        self.config = config
+        self.story: Optional[Story] = None
+        self.storyteller = self._initialize_storyteller()
+
+    def _initialize_storyteller(self) -> Storyteller:
+        return Storyteller(self.config.get('ai_settings.api_key'), self.config.get('ai_settings.model'))
+
+    def list_stories(self) -> List[str]:
+        return list_stories(self._stories_dir())
+
+    def start(self, name: str, setting: str, language: str) -> None:
+        name = name.strip()
+        if not is_valid_name(name):
+            raise GameError(self._message('error_story_name'))
+        if story_exists(self._stories_dir(), name):
+            raise GameError(self._message('error_story_exists'))
+        story = Story(name, setting, self._language_code(language))
+        story.save(self._stories_dir())
+        self.story = story
+        logger.info(f"Started story {name}")
+
+    def story_language(self, name: str) -> Optional[str]:
+        language_code = self._load_story(name).language
+        return next((language for language, code in self.config.get('game_options.languages').items() if code == language_code), None)
+
+    def load(self, name: str, language: str) -> None:
+        story = self._load_story(name)
+        language_code = self._language_code(language)
+        if story.language != language_code:
+            try:
+                story.chat = [self._translate_message(message, story.language, language_code) for message in story.chat]
+            except TRANSLATION_ERRORS as e:
+                # Half a translation would leave the story mixed, so keep it as it was
+                logger.error(f"Failed to translate story {name}: {e}")
+                raise GameError(self._message('error_translation'))
+            story.language = language_code
+            story.save(self._stories_dir())
+        self.story = story
+        logger.info(f"Loaded story {name}")
+
+    def act(self, text: str) -> None:
+        story = self._current_story()
+        reply = self._tell(self._translate(text, story.language, 'en'))
+        story.chat.append({'role': 'user', 'content': text})
+        story.chat.append({'role': 'assistant', 'content': reply})
+        story.save(self._stories_dir())
+
+    def continue_story(self) -> None:
+        story = self._current_story()
+        story.chat.append({'role': 'assistant', 'content': self._tell(CONTINUE_PROMPT)})
+        story.save(self._stories_dir())
+
+    def save_character(self, name: str, backstory: str) -> None:
+        if not name.strip():
+            raise GameError(self._message('error_character_name'))
+        self.config.set('character.name', name.strip())
+        self.config.set('character.backstory', backstory)
+
+    def save_ai_settings(self, api_key: str, model: str, system_prompt: str) -> None:
+        # Only what changed, so later defaults for the rest still reach the player
+        changes = {'ai_settings.api_key': api_key.strip(), 'ai_settings.model': model.strip(), 'ai_settings.system_prompt': system_prompt}
+        for key, value in changes.items():
+            if value != self.config.get(key):
+                self.config.set(key, value)
+        self.storyteller = self._initialize_storyteller()
+
+    def _tell(self, text: str) -> str:
+        story = self._current_story()
+        # Before the request, so it never grows past what Groq takes
+        self._summarize_old_messages()
+        messages = story.messages + [{'role': 'user', 'content': text}]
+        try:
+            reply = self.storyteller.tell(self._system_prompt(), messages)
+        except groq.AuthenticationError as e:
+            logger.error(f"Failed to get a reply, Groq didn't accept the key: {e}")
+            raise GameError(self._message('error_api_key'))
+        except groq.APIError as e:
+            logger.error(f"Failed to get a reply from Groq: {e}")
+            raise GameError(self._message('error_ai_generation'))
+        translated_reply = self._translate(reply, 'en', story.language)
+        story.messages = messages + [{'role': 'assistant', 'content': reply}]
+        return translated_reply
+
+    def _summarize_old_messages(self) -> None:
+        story = self._current_story()
+        recent = self.config.get('ai_settings.recent_messages')
+        # Summarize in batches, not a sliver every turn
+        if len(story.messages) < recent * 2:
+            return
+        old_messages = story.messages[:-recent]
+        try:
+            story.summary = self.storyteller.summarize(self.config.get('ai_settings.summary_prompt'), story.summary, old_messages)
+        except groq.APIError as e:
+            # Keep the messages and try again after the next turn
+            logger.error(f"Failed to summarize the story: {e}")
+            return
+        story.messages = story.messages[-recent:]
+
+    def _system_prompt(self) -> str:
+        story = self._current_story()
+        return (f"{self.config.get('ai_settings.system_prompt')}\n"
+                f"Setting: {story.setting}\n"
+                f"Main character: {self.config.get('character.name')}. {self.config.get('character.backstory')}\n"
+                f"Story so far: {story.summary or 'It is just starting.'}")
+
+    def _translate(self, text: str, source: str, target: str) -> str:
+        try:
+            return self._translate_or_raise(text, source, target)
+        except TRANSLATION_ERRORS as e:
+            logger.error(f"Failed to translate from {source} to {target}: {e}")
+            return text
+
+    def _translate_with_google(self, text: str, source: str, target: str) -> Optional[str]:
+        return GoogleTranslator(source=source, target=target).translate(text)
+
+    def _translate_or_raise(self, text: str, source: str, target: str) -> str:
+        if source == target:
+            return text
+        # Text with no words in it comes back as None
+        return self._translate_with_google(text, source, target) or text
+
+    def _translate_message(self, message: Dict[str, str], source: str, target: str) -> Dict[str, str]:
+        return {'role': message['role'], 'content': self._translate_or_raise(message['content'], source, target)}
+
+    def _load_story(self, name: str) -> Story:
+        if not name or not is_valid_name(name):
+            raise GameError(self._message('error_story_not_found'))
+        try:
+            return Story.load(self._stories_dir(), name)
+        except FileNotFoundError:
+            raise GameError(self._message('error_story_not_found'))
+        except (ValueError, TypeError) as e:
+            logger.error(f"Failed to read story {name}: {e}")
+            raise GameError(self._message('error_story_broken'))
+
+    def _current_story(self) -> Story:
+        if self.story is None:
+            raise GameError(self._message('error_no_story'))
+        return self.story
+
+    def _language_code(self, language: str) -> str:
+        return self.config.get('game_options.languages')[language]
+
+    def _stories_dir(self) -> str:
+        return self.config.get('application_paths.stories_dir')
+
+    def _message(self, key: str) -> str:
+        return self.config.get(f'user_messages.{key}')

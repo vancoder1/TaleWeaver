@@ -1,13 +1,14 @@
 # TaleWeaver
 
-TaleWeaver is an AI-driven, text-based adventure game where your imagination leads the way. Whether you play solo or with friends, this game dynamically generates narratives that adapt to your choices, creating unique and immersive stories every time you play.
+TaleWeaver is an AI-driven, text-based adventure game where your imagination leads the way. You set up a character and a world, write what you do, and the game master tells the story that follows, remembering what happened along the way.
 
 ## 🌟 Features
 
 - **Dynamic Storytelling**: Experience narratives that evolve based on your decisions, making each playthrough unique.
-- **Multiplayer**: Play with friends and collaboratively create stories in real time.
+- **Long Stories**: Old events are folded into a summary, so the game master remembers them without running out of room.
+- **Your Language**: Play in English, Russian, Chinese, Japanese, French or German.
 - **Customizable Worlds**: Set the stage for your adventures with customizable world settings and parameters.
-- **Imagination-Powered Gameplay**: The game’s narrative adapts to your creativity, offering endless possibilities.
+- **Saved Stories**: Every story is saved as you play and can be picked up later.
 
 ## 🖥️ System Requirements
 
@@ -49,34 +50,34 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 
 ## 📖 Usage
 
-1. **Put your GROQ API key into config.env**
-
-    ```sh
-    GROQ_API = ""
-    ```
-
-3. **Start the Application**:
-
-   To start server:
+1. **Start the Application**:
     ```sh
     .\start_server_windows.bat
     ```
-    To start client:
-    ```sh
-    .\start_client_windows.bat
-    ```
+    On other systems, run `pip install -r requirements.txt` once, then `python -m taleweaver` from the project folder. TaleWeaver opens in your browser.
 
-4. **Follow the link in console to open WebUI in your browser**
+2. **Add your Groq API key**: get one at [console.groq.com](https://console.groq.com/keys) and put it in **Settings**. It's saved to `config/settings.json`, which git ignores, so it never gets pushed.
 
-5. **Begin Your Adventure**:
-    - Follow the prompts to create or join a story session.
+3. **Set up your character** in **Settings**: a name and a backstory.
 
-6. **Multiplayer Mode**:
-    - Share your IP (local COOP only) with friends to play together.
-    - Collaborate on story decisions and see how the narrative evolves.
+4. **Begin Your Adventure**: on **Stories**, give the story a name, describe the world and press **Start**. Write what you do on **Play**, or press **Continue** to let the story move on.
 
-7. **Custom World Settings**:
-    - Before starting, you can customize world settings like setting and your character.
+5. **Come back later**: pick a saved story on **Stories** and press **Load**.
+
+## 🛠️ Development
+
+```
+config/config.json    default settings, your changes go to config/settings.json
+taleweaver/
+  __main__.py         starts logging and the web UI
+  config.py           reads the defaults and your settings
+  game.py             the rules: character, story, translation, memory
+  story.py            saving and loading a story
+  storyteller.py      talks to Groq
+  ui.py               the Gradio screen
+data/chats/           your saved stories
+logs/                 logs
+```
 
 ## 🤝 Contributing
 

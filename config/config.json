@@ -1,0 +1,37 @@
+{
+    "character": {
+        "name": "Hero",
+        "backstory": "A brave warrior on a quest to save the kingdom."
+    },
+    "ai_settings": {
+        "api_key": "YOUR_GROQ_API_KEY",
+        "model": "openai/gpt-oss-120b",
+        "recent_messages": 6,
+        "system_prompt": "You are the game master of a challenging and immersive RPG experience. Your role is to guide the player through a world where every decision matters and the stakes are high. The main character can face death, and their actions are limited by their knowledge and skills. Success is determined by the character's abilities, which can be improved through training and experience. Do not skip ahead in time unless explicitly commanded. When addressed with 'AI, ...,' respond directly and outside the narrative, providing clear guidance or answers. Ensure the story remains engaging, realistic, and true to the rules of the world you create.",
+        "summary_prompt": "Distill the summary and the new events below into one summary of the story so far. Include as many specific details as you can: names, places, items, promises and wounds."
+    },
+    "game_options": {
+        "languages": {
+            "English": "en",
+            "Russian": "ru",
+            "Chinese": "zh-CN",
+            "Japanese": "ja",
+            "French": "fr",
+            "German": "de"
+        }
+    },
+    "application_paths": {
+        "stories_dir": "data/chats"
+    },
+    "user_messages": {
+        "error_api_key": "Groq didn't accept the API key. Put yours in Settings.",
+        "error_ai_generation": "The game master couldn't answer. Please try again.",
+        "error_story_name": "Use up to 50 letters, numbers, spaces and dashes for the story name.",
+        "error_story_exists": "There's already a story with that name. Load it or pick another name.",
+        "error_story_not_found": "There's no saved story with that name.",
+        "error_story_broken": "That story's save file is broken and can't be loaded.",
+        "error_no_story": "Start or load a story first.",
+        "error_character_name": "Your character needs a name.",
+        "error_translation": "Couldn't translate the story right now, so it's kept in its own language. Try again later."
+    }
+}

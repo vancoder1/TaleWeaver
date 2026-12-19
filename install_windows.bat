@@ -41,12 +41,12 @@ if exist requirements.txt (
     goto end
 )
 
-:: Run main.py
-if exist server.py (
-    echo Running server.py
-    python server.py
+:: Run TaleWeaver
+if exist taleweaver\__main__.py (
+    echo Starting TaleWeaver
+    python -m taleweaver
 ) else (
-    echo server.py not found.
+    echo taleweaver folder not found.
     goto end
 )
 
