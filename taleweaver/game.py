@@ -90,6 +90,8 @@ class Game:
 
     def _tell(self, text: str) -> str:
         story = self._current_story()
+        # Before the request, so it never grows past what Groq takes
+        self._summarize_old_messages()
         messages = story.messages + [{'role': 'user', 'content': text}]
         try:
             reply = self.storyteller.tell(self._system_prompt(), messages)
@@ -101,14 +103,13 @@ class Game:
             raise GameError(self._message('error_ai_generation'))
         translated_reply = self._translate(reply, 'en', story.language)
         story.messages = messages + [{'role': 'assistant', 'content': reply}]
-        self._summarize_old_messages()
         return translated_reply
 
     def _summarize_old_messages(self) -> None:
         story = self._current_story()
         recent = self.config.get('ai_settings.recent_messages')
         # Summarize in batches, not a sliver every turn
-        if len(story.messages) <= recent * 2:
+        if len(story.messages) < recent * 2:
             return
         old_messages = story.messages[:-recent]
         try:
