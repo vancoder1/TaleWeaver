@@ -75,9 +75,11 @@ class Game:
         self.config.set('character.backstory', backstory)
 
     def save_ai_settings(self, api_key: str, model: str, system_prompt: str) -> None:
-        self.config.set('ai_settings.api_key', api_key.strip())
-        self.config.set('ai_settings.model', model.strip())
-        self.config.set('ai_settings.system_prompt', system_prompt)
+        # Only what changed, so later defaults for the rest still reach the player
+        changes = {'ai_settings.api_key': api_key.strip(), 'ai_settings.model': model.strip(), 'ai_settings.system_prompt': system_prompt}
+        for key, value in changes.items():
+            if value != self.config.get(key):
+                self.config.set(key, value)
         self.storyteller = self._initialize_storyteller()
 
     def _tell(self, text: str) -> str:
@@ -99,7 +101,8 @@ class Game:
     def _summarize_old_messages(self) -> None:
         story = self._current_story()
         recent = self.config.get('ai_settings.recent_messages')
-        if len(story.messages) <= recent:
+        # Summarize in batches, not a sliver every turn
+        if len(story.messages) <= recent * 2:
             return
         old_messages = story.messages[:-recent]
         try:
