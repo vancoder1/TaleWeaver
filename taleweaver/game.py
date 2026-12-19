@@ -1,3 +1,4 @@
+import json
 from typing import Dict, List, Optional
 
 import groq
@@ -5,7 +6,7 @@ from deep_translator import GoogleTranslator
 from deep_translator.exceptions import NotValidLength, RequestError, TooManyRequests, TranslationNotFound
 
 from taleweaver.config import Config
-from taleweaver.story import Story, is_valid_name, list_stories
+from taleweaver.story import Story, is_valid_name, list_stories, story_exists
 from taleweaver.storyteller import Storyteller
 
 from loguru import logger
@@ -33,17 +34,19 @@ class Game:
         name = name.strip()
         if not is_valid_name(name):
             raise GameError(self._message('error_story_name'))
-        self.story = Story(name, setting, self._language_code(language))
-        self.story.save(self._stories_dir())
+        if story_exists(self._stories_dir(), name):
+            raise GameError(self._message('error_story_exists'))
+        story = Story(name, setting, self._language_code(language))
+        story.save(self._stories_dir())
+        self.story = story
         logger.info(f"Started story {name}")
 
+    def story_language(self, name: str) -> str:
+        language_code = self._load_story(name).language
+        return next(language for language, code in self.config.get('game_options.languages').items() if code == language_code)
+
     def load(self, name: str, language: str) -> None:
-        if not name or not is_valid_name(name):
-            raise GameError(self._message('error_story_not_found'))
-        try:
-            story = Story.load(self._stories_dir(), name)
-        except FileNotFoundError:
-            raise GameError(self._message('error_story_not_found'))
+        story = self._load_story(name)
         language_code = self._language_code(language)
         if story.language != language_code:
             story.chat = [self._translate_message(message, story.language, language_code) for message in story.chat]
@@ -123,6 +126,17 @@ class Game:
 
     def _translate_message(self, message: Dict[str, str], source: str, target: str) -> Dict[str, str]:
         return {'role': message['role'], 'content': self._translate(message['content'], source, target)}
+
+    def _load_story(self, name: str) -> Story:
+        if not name or not is_valid_name(name):
+            raise GameError(self._message('error_story_not_found'))
+        try:
+            return Story.load(self._stories_dir(), name)
+        except FileNotFoundError:
+            raise GameError(self._message('error_story_not_found'))
+        except (json.JSONDecodeError, TypeError) as e:
+            logger.error(f"Failed to read story {name}: {e}")
+            raise GameError(self._message('error_story_broken'))
 
     def _current_story(self) -> Story:
         if self.story is None:

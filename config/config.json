@@ -26,8 +26,10 @@
     "user_messages": {
         "error_api_key": "Groq didn't accept the API key. Put yours in Settings.",
         "error_ai_generation": "The game master couldn't answer. Please try again.",
-        "error_story_name": "Use letters, numbers, spaces and dashes for the story name.",
+        "error_story_name": "Use up to 100 letters, numbers, spaces and dashes for the story name.",
+        "error_story_exists": "There's already a story with that name. Load it or pick another name.",
         "error_story_not_found": "There's no saved story with that name.",
+        "error_story_broken": "That story's save file is broken and can't be loaded.",
         "error_no_story": "Start or load a story first.",
         "error_character_name": "Your character needs a name."
     }

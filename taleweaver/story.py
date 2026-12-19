@@ -5,7 +5,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Dict, List
 
 # The name becomes a file name, so no slashes, dots or other surprises
-STORY_NAME = re.compile(r'[\w -]+')
+STORY_NAME = re.compile(r'[\w -]{1,100}')
 
 
 @dataclass
@@ -32,6 +32,10 @@ class Story:
 
 def is_valid_name(name: str) -> bool:
     return STORY_NAME.fullmatch(name) is not None
+
+
+def story_exists(stories_dir: str, name: str) -> bool:
+    return os.path.exists(_story_path(stories_dir, name))
 
 
 def list_stories(stories_dir: str) -> List[str]:
