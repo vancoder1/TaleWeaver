@@ -1,6 +1,6 @@
 from typing import Dict, List, Optional
 
-import groq
+import openai
 import requests
 from deep_translator import GoogleTranslator
 from deep_translator.exceptions import NotValidLength, RequestError, TooManyRequests, TranslationNotFound
@@ -26,7 +26,7 @@ class Game:
         self.storyteller = self._initialize_storyteller()
 
     def _initialize_storyteller(self) -> Storyteller:
-        return Storyteller(self.config.get('ai_settings.api_key'), self.config.get('ai_settings.model'))
+        return Storyteller(self.config.get('ai_settings.base_url'), self.config.get('ai_settings.api_key'), self.config.get('ai_settings.model'))
 
     def list_stories(self) -> List[str]:
         return list_stories(self._stories_dir())
@@ -89,16 +89,16 @@ class Game:
 
     def _tell(self, text: str) -> str:
         story = self._current_story()
-        # Before the request, so it never grows past what Groq takes
+        # Before the request, so it never grows past what the model takes
         self._summarize_old_messages()
         messages = story.messages + [{'role': 'user', 'content': text}]
         try:
             reply = self.storyteller.tell(self._system_prompt(), messages)
-        except groq.AuthenticationError as e:
-            logger.error(f"Failed to get a reply, Groq didn't accept the key: {e}")
+        except openai.AuthenticationError as e:
+            logger.error(f"Failed to get a reply, the key wasn't accepted: {e}")
             raise GameError(self._message('error_api_key'))
-        except groq.APIError as e:
-            logger.error(f"Failed to get a reply from Groq: {e}")
+        except openai.APIError as e:
+            logger.error(f"Failed to get a reply from the AI: {e}")
             raise GameError(self._message('error_ai_generation'))
         translated_reply = self._translate(reply, 'en', story.language)
         story.messages = messages + [{'role': 'assistant', 'content': reply}]
@@ -113,7 +113,7 @@ class Game:
         old_messages = story.messages[:-recent]
         try:
             story.summary = self.storyteller.summarize(self.config.get('ai_settings.summary_prompt'), story.summary, old_messages)
-        except groq.APIError as e:
+        except openai.APIError as e:
             # Keep the messages and try again after the next turn
             logger.error(f"Failed to summarize the story: {e}")
             return

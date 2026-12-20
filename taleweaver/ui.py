@@ -95,7 +95,7 @@ def build_ui(game: Game) -> gr.Blocks:
                 save_character_button = gr.Button('Save character', variant='primary')
 
             with gr.Tab('Game master', id='settings'):
-                api_key = gr.Textbox(label='Groq API key', type='password', value=lambda: game.config.get('ai_settings.api_key'))
+                api_key = gr.Textbox(label='API key', type='password', value=lambda: game.config.get('ai_settings.api_key'))
                 model = gr.Textbox(label='Model', value=lambda: game.config.get('ai_settings.model'))
                 system_prompt = gr.Textbox(label='Game master prompt', lines=8, value=lambda: game.config.get('ai_settings.system_prompt'))
                 save_ai_button = gr.Button('Save AI settings', variant='primary')
