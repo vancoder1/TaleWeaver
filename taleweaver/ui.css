@@ -2,6 +2,11 @@
     --story-font: 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
 }
 
+/* Lets the browser draw dark scrollbars on the dark page */
+.dark {
+    color-scheme: dark;
+}
+
 /* One column about as wide as a book page, so lines stay easy to read */
 .gradio-container {
     width: 100% !important;
@@ -110,6 +115,13 @@ button[role="tab"][aria-selected="true"] {
 
 #actions {
     margin-top: 1rem;
+}
+
+/* Gradio takes the outline off inputs, which leaves no sign of focus */
+textarea:focus,
+input:focus {
+    outline: 1px solid var(--body-text-color-subdued) !important;
+    outline-offset: -1px;
 }
 
 /* On a phone the buttons go under the input, and the story box gives them room */
