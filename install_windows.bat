@@ -41,6 +41,20 @@ if exist requirements.txt (
     goto end
 )
 
+:: Download the offline model if Ollama is installed
+where ollama >nul 2>nul
+if errorlevel 1 (
+    echo Ollama is not installed. Get it from https://ollama.com to play offline, or pick an online provider in Game master.
+    goto run
+)
+for /f "delims=" %%m in ('python -c "from taleweaver.config import Config; print(Config().get('ai_settings.providers.Ollama.model'))"') do set OLLAMA_MODEL=%%m
+echo Downloading the offline model %OLLAMA_MODEL%, this can take a while
+ollama pull %OLLAMA_MODEL%
+if errorlevel 1 (
+    echo Failed to download %OLLAMA_MODEL%. Make sure Ollama is running, or pick an online provider in Game master.
+)
+
+:run
 :: Run TaleWeaver
 if exist taleweaver\__main__.py (
     echo Starting TaleWeaver
