@@ -1,0 +1,48 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=EB+Garamond:ital@0;1&display=swap');
+
+footer {
+    display: none !important;
+}
+
+#logo h1 {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 2.4rem;
+    color: #fbbf24;
+    letter-spacing: 0.04em;
+}
+
+#story-title h2 {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 2rem;
+    color: #fde68a;
+    margin-bottom: 0;
+}
+
+#story {
+    border: 1px solid #3a2f24;
+}
+
+/* It only clears the screen, the saved story stays */
+#story button[aria-label="Clear"] {
+    display: none;
+}
+
+#story .message-row,
+#story .message {
+    background: transparent;
+    border: none;
+}
+
+#story .message-wrap {
+    font-family: 'EB Garamond', serif;
+    font-size: 1.35rem;
+    line-height: 1.7;
+    color: #e7e0d6;
+}
+
+#story .user .message-content {
+    font-style: italic;
+    color: #fbbf24;
+    border-left: 2px solid #b45309;
+    padding-left: 0.8em;
+}
