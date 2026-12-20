@@ -74,7 +74,7 @@ def build_ui(game: Game) -> gr.Blocks:
                     container=False, elem_id='story',
                 )
                 with gr.Row(equal_height=True, elem_id='actions'):
-                    action = gr.Textbox(show_label=False, placeholder='What do you do?', scale=1, min_width=200, container=False, elem_id='action')
+                    action = gr.Textbox(show_label=False, placeholder='What do you do?', max_lines=1, scale=1, min_width=200, container=False, elem_id='action')
                     act_button = gr.Button('Act', variant='primary', scale=0, min_width=80)
                     continue_button = gr.Button('Continue', scale=0, min_width=80)
 
@@ -85,7 +85,7 @@ def build_ui(game: Game) -> gr.Blocks:
                         saved_stories = gr.Dropdown(label='Saved story', choices=game.list_stories(), value=None)
                         load_button = gr.Button('Load')
                     with gr.Column(min_width=260):
-                        story_name = gr.Textbox(label='Story name', placeholder='The Lost Crown')
+                        story_name = gr.Textbox(label='Story name', placeholder='The Lost Crown', max_lines=1)
                         setting = gr.Textbox(label='Setting', lines=4, placeholder='A medieval kingdom on the edge of war...')
                         start_button = gr.Button('Start a new story', variant='primary')
 
