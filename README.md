@@ -60,9 +60,9 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 
 3. **Set up your character** in **Character**: a name and a backstory.
 
-4. **Begin Your Adventure**: on **Stories**, give the story a name, describe the world and press **Start a new story**. Write what you do on **Story**, or press **Continue** to let the story move on.
+4. **Begin Your Adventure**: in the **Library**, give the story a name, describe the world and press **Start a new story**. Write what you do on **Story**, or press **Continue** to let the story move on.
 
-5. **Come back later**: pick a saved story on **Stories** and press **Load**.
+5. **Come back later**: pick a saved story in the **Library** and press **Load**.
 
 ## 🛠️ Development
 

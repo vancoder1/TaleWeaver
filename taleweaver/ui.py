@@ -24,7 +24,7 @@ THEME = gr.themes.Base(
     button_primary_text_color_dark='*neutral_900',
     button_secondary_background_fill_dark='*neutral_800',
 )
-EMPTY_STORY = 'Start a new story or load a saved one on the Stories tab.'
+EMPTY_STORY = 'Start a new story or load a saved one in the Library.'
 # Story names can have underscores, which Markdown would turn into italics
 MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
 
@@ -68,16 +68,16 @@ def build_ui(game: Game) -> gr.Blocks:
                     act_button = gr.Button('Act', variant='primary', scale=0, min_width=80)
                     continue_button = gr.Button('Continue', scale=0, min_width=80)
 
-            with gr.Tab('Stories', id='stories'):
+            with gr.Tab('Library', id='library'):
                 language = gr.Dropdown(label='Language', choices=languages, value=languages[0])
                 with gr.Row():
+                    with gr.Column(min_width=260):
+                        saved_stories = gr.Dropdown(label='Saved story', choices=game.list_stories(), value=None)
+                        load_button = gr.Button('Load')
                     with gr.Column(min_width=260):
                         story_name = gr.Textbox(label='Story name', placeholder='The Lost Crown')
                         setting = gr.Textbox(label='Setting', lines=4, placeholder='A medieval kingdom on the edge of war...')
                         start_button = gr.Button('Start a new story', variant='primary')
-                    with gr.Column(min_width=260):
-                        saved_stories = gr.Dropdown(label='Saved story', choices=game.list_stories(), value=None)
-                        load_button = gr.Button('Load')
 
             with gr.Tab('Character', id='character'):
                 character_name = gr.Textbox(label='Character name', value=lambda: game.config.get('character.name'))
