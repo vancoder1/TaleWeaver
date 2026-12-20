@@ -22,8 +22,8 @@ footer {
     border: 1px solid #3a2f24;
 }
 
-/* It only clears the screen, the saved story stays */
-#story button[aria-label="Clear"] {
+/* Its only button is Clear, which empties the screen but not the save */
+#story .icon-button-wrapper {
     display: none;
 }
 
