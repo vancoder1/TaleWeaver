@@ -1,4 +1,4 @@
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import openai
 import requests
@@ -26,7 +26,15 @@ class Game:
         self.storyteller = self._initialize_storyteller()
 
     def _initialize_storyteller(self) -> Storyteller:
-        return Storyteller(self.config.get('ai_settings.base_url'), self.config.get('ai_settings.api_key'), self.config.get('ai_settings.model'))
+        return Storyteller(*self.provider_settings(self.config.get('ai_settings.provider')))
+
+    def providers(self) -> List[str]:
+        # From the defaults, settings.json only has the providers the player changed
+        return list(self.config.defaults['ai_settings']['providers'])
+
+    def provider_settings(self, provider: str) -> Tuple[str, str, str]:
+        return (self._provider_setting(provider, 'base_url'), self._provider_setting(provider, 'api_key'),
+                self._provider_setting(provider, 'model'))
 
     def list_stories(self) -> List[str]:
         return list_stories(self._stories_dir())
@@ -79,9 +87,15 @@ class Game:
         self.config.set('character.name', name.strip())
         self.config.set('character.backstory', backstory)
 
-    def save_ai_settings(self, api_key: str, model: str, system_prompt: str) -> None:
+    def save_ai_settings(self, provider: str, base_url: str, api_key: str, model: str, system_prompt: str) -> None:
         # Only what changed, so later defaults for the rest still reach the player
-        changes = {'ai_settings.api_key': api_key.strip(), 'ai_settings.model': model.strip(), 'ai_settings.system_prompt': system_prompt}
+        changes = {
+            'ai_settings.provider': provider,
+            f'ai_settings.providers.{provider}.base_url': base_url.strip(),
+            f'ai_settings.providers.{provider}.api_key': api_key.strip(),
+            f'ai_settings.providers.{provider}.model': model.strip(),
+            'ai_settings.system_prompt': system_prompt,
+        }
         for key, value in changes.items():
             if value != self.config.get(key):
                 self.config.set(key, value)
@@ -166,6 +180,9 @@ class Game:
 
     def _stories_dir(self) -> str:
         return self.config.get('application_paths.stories_dir')
+
+    def _provider_setting(self, provider: str, key: str) -> str:
+        return self.config.get(f'ai_settings.providers.{provider}.{key}')
 
     def _message(self, key: str) -> str:
         return self.config.get(f'user_messages.{key}')
