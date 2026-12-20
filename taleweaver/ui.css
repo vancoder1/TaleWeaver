@@ -9,6 +9,12 @@
     margin: 0 auto !important;
 }
 
+/* Less side padding on a phone, the screen is narrow enough already */
+.gradio-container main.app {
+    padding-left: clamp(1rem, 4vw, 2rem) !important;
+    padding-right: clamp(1rem, 4vw, 2rem) !important;
+}
+
 footer {
     display: none !important;
 }
@@ -32,11 +38,15 @@ button[role="tab"][aria-selected="true"] {
     margin: 0 0 0.5rem;
 }
 
+/* One line, so the story box below can count on the space it has */
 #story-title h2 {
     font-family: var(--story-font);
     font-weight: normal;
     font-size: 1.75rem;
     margin: 1.25rem 0 0.25rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 #story-title p {
@@ -94,6 +104,26 @@ button[role="tab"][aria-selected="true"] {
 
 #actions {
     margin-top: 1rem;
+}
+
+/* On a phone the buttons go under the input, and the story box gives them room */
+@media (max-width: 500px) {
+    button[role="tab"] {
+        padding-left: 0.5rem;
+        padding-right: 0.5rem;
+    }
+
+    #story {
+        height: calc(100dvh - 360px) !important;
+    }
+
+    #action {
+        flex-basis: 100%;
+    }
+
+    #actions button {
+        flex-grow: 1;
+    }
 }
 
 #story .placeholder-content {

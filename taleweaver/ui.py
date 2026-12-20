@@ -72,7 +72,7 @@ def build_ui(game: Game) -> gr.Blocks:
                     container=False, elem_id='story',
                 )
                 with gr.Row(equal_height=True, elem_id='actions'):
-                    action = gr.Textbox(show_label=False, placeholder='What do you do?', scale=1, min_width=100, container=False, autofocus=True)
+                    action = gr.Textbox(show_label=False, placeholder='What do you do?', scale=1, min_width=200, container=False, elem_id='action')
                     act_button = gr.Button('Act', variant='primary', scale=0, min_width=80)
                     continue_button = gr.Button('Continue', scale=0, min_width=80)
 
