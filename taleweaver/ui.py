@@ -22,7 +22,7 @@ FORCE_DARK = '''() => {
     pin();
     new MutationObserver(pin).observe(document.body, {attributes: true, attributeFilter: ['class']});
 }'''
-EMPTY_STORY = '### Your story starts here\nPick a saved story on the left, or start a new one.'
+EMPTY_STORY = '### Your story will appear here\nStart a new one or load a saved one from the sidebar.'
 # Story names can have underscores, which Markdown would turn into italics
 MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
 
@@ -55,11 +55,10 @@ def build_ui(game: Game) -> gr.Blocks:
         with gr.Sidebar(width=340):
             gr.Markdown('# TaleWeaver', elem_id='logo')
             language = gr.Dropdown(label='Language', choices=languages, value=languages[0])
-            gr.Markdown('### Saved stories')
-            saved_stories = gr.Dropdown(show_label=False, choices=game.list_stories(), value=None)
+            saved_stories = gr.Dropdown(label='Saved story', choices=game.list_stories(), value=None)
             load_button = gr.Button('Load')
             gr.Markdown('### New story')
-            story_name = gr.Textbox(label='Name', placeholder='The Lost Crown')
+            story_name = gr.Textbox(label='Story name', placeholder='The Lost Crown')
             setting = gr.Textbox(label='Setting', lines=4, placeholder='A medieval kingdom on the edge of war...')
             start_button = gr.Button('Start', variant='primary')
 
@@ -77,7 +76,7 @@ def build_ui(game: Game) -> gr.Blocks:
                     continue_button = gr.Button('Continue', scale=1, min_width=90)
 
             with gr.Tab('Character', id='character'):
-                character_name = gr.Textbox(label='Name', value=lambda: game.config.get('character.name'))
+                character_name = gr.Textbox(label='Character name', value=lambda: game.config.get('character.name'))
                 backstory = gr.Textbox(label='Backstory', lines=6, value=lambda: game.config.get('character.backstory'))
                 save_character_button = gr.Button('Save character', variant='primary')
 
