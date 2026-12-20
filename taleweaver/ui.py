@@ -1,5 +1,6 @@
 import functools
 import os
+import re
 from typing import Any, Callable
 
 import gradio as gr
@@ -15,9 +16,15 @@ THEME = gr.themes.Base(
     body_background_fill_dark='radial-gradient(ellipse at top, #292018 0%, #0c0a09 70%)',
     block_background_fill_dark='#171310',
 )
-# The story reads best on a dark page, whatever the system theme is
-FORCE_DARK = "() => document.body.classList.add('dark')"
+# The story reads best on a dark page, and Gradio drops the class when the system goes light
+FORCE_DARK = '''() => {
+    const pin = () => document.body.classList.contains('dark') || document.body.classList.add('dark');
+    pin();
+    new MutationObserver(pin).observe(document.body, {attributes: true, attributeFilter: ['class']});
+}'''
 EMPTY_STORY = '### Your story starts here\nPick a saved story on the left, or start a new one.'
+# Story names can have underscores, which Markdown would turn into italics
+MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
 
 
 def _show_errors(callback: Callable) -> Callable:
@@ -34,7 +41,11 @@ def _show_errors(callback: Callable) -> Callable:
 def _story_title(game: Game) -> str:
     if not game.story:
         return ''
-    return f"## {game.story.name}\nPlaying as **{game.config.get('character.name')}**"
+    return f"## {_escape_markdown(game.story.name)}\nPlaying as **{_escape_markdown(game.config.get('character.name'))}**"
+
+
+def _escape_markdown(text: str) -> str:
+    return MARKDOWN_SPECIAL.sub(r'\\\1', text)
 
 
 def build_ui(game: Game) -> gr.Blocks:
