@@ -87,6 +87,12 @@ button[role="tab"][aria-selected="true"] {
     font-family: var(--story-font);
 }
 
+/* Gradio dims chat text a little, which makes the grey lines too faint */
+#story .message-content,
+#story .prose {
+    opacity: 1;
+}
+
 #story .message-wrap p {
     margin: 0 0 0.9em;
     line-height: 1.7;

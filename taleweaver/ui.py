@@ -14,8 +14,10 @@ THEME = gr.themes.Base(
     radius_size=gr.themes.sizes.radius_sm,
     font=[gr.themes.Font(name) for name in ['Segoe UI', 'Helvetica Neue', 'Arial', 'sans-serif']],
 ).set(
-    # The default grey is too faint to read on white
+    # The default greys are too faint to read on white
     body_text_color_subdued='*neutral_500',
+    input_placeholder_color='*neutral_600',
+    input_placeholder_color_dark='*neutral_400',
     body_background_fill_dark='*neutral_950',
     block_background_fill_dark='*neutral_900',
     input_background_fill_dark='*neutral_800',
