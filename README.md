@@ -56,13 +56,13 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
     ```
     On other systems, run `pip install -r requirements.txt` once, then `python -m taleweaver` from the project folder. TaleWeaver opens in your browser.
 
-2. **Add your Groq API key**: get one at [console.groq.com](https://console.groq.com/keys) and put it in **Settings**. It's saved to `config/settings.json`, which git ignores, so it never gets pushed.
+2. **Add your Groq API key**: get one at [console.groq.com](https://console.groq.com/keys) and put it in **Game master**. It's saved to `config/settings.json`, which git ignores, so it never gets pushed.
 
-3. **Set up your character** in **Settings**: a name and a backstory.
+3. **Set up your character** in **Character**: a name and a backstory.
 
-4. **Begin Your Adventure**: on **Stories**, give the story a name, describe the world and press **Start**. Write what you do on **Play**, or press **Continue** to let the story move on.
+4. **Begin Your Adventure**: in the sidebar under **New story**, give the story a name, describe the world and press **Start**. Write what you do under the story, or press **Continue** to let the story move on.
 
-5. **Come back later**: pick a saved story on **Stories** and press **Load**.
+5. **Come back later**: pick one of the **Saved stories** in the sidebar and press **Load**.
 
 ## 🛠️ Development
 
@@ -75,6 +75,7 @@ taleweaver/
   story.py            saving and loading a story
   storyteller.py      talks to Groq
   ui.py               the Gradio screen
+  ui.css              its look: dark page, book fonts for the story
 data/chats/           your saved stories
 logs/                 logs
 ```
