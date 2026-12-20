@@ -144,11 +144,15 @@ class Game:
             return
         old_messages = story.messages[:-recent]
         try:
-            story.summary = self.storyteller.summarize(self.config.get('ai_settings.summary_prompt'), story.summary, old_messages)
+            summary = self.storyteller.summarize(self.config.get('ai_settings.summary_prompt'), story.summary, old_messages)
         except (openai.APIError, requests.RequestException) as e:
             # Keep the messages and try again after the next turn
             logger.error(f"Failed to summarize the story: {e}")
             return
+        if not summary:
+            logger.error('Failed to summarize the story, the AI sent back nothing')
+            return
+        story.summary = summary
         story.messages = story.messages[-recent:]
 
     def _system_prompt(self) -> str:
