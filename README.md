@@ -60,9 +60,9 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 
 3. **Set up your character** in **Character**: a name and a backstory.
 
-4. **Begin Your Adventure**: in the sidebar under **New story**, give the story a name, describe the world and press **Start**. Write what you do under the story, or press **Continue** to let the story move on.
+4. **Begin Your Adventure**: on **Stories**, give the story a name, describe the world and press **Start a new story**. Write what you do on **Story**, or press **Continue** to let the story move on.
 
-5. **Come back later**: pick one of the **Saved stories** in the sidebar and press **Load**.
+5. **Come back later**: pick a saved story on **Stories** and press **Load**.
 
 ## 🛠️ Development
 
@@ -75,7 +75,7 @@ taleweaver/
   story.py            saving and loading a story
   storyteller.py      talks to Groq
   ui.py               the Gradio screen
-  ui.css              its look: dark page, book fonts for the story
+  ui.css              its look: one column, a book font for the story
 data/chats/           your saved stories
 logs/                 logs
 ```
