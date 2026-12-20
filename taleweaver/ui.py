@@ -68,7 +68,7 @@ def build_ui(game: Game) -> gr.Blocks:
             with gr.Tab('Story', id='play'):
                 story_title = gr.Markdown(lambda: _story_title(game), elem_id='story-title')
                 chat = gr.Chatbot(
-                    type='messages', layout='panel', height=None, min_height=240, max_height='calc(100dvh - 300px)', show_label=False,
+                    type='messages', layout='panel', height='calc(100dvh - 300px)', min_height=240, show_label=False,
                     container=False, elem_id='story',
                 )
                 with gr.Row(equal_height=True, elem_id='actions'):
