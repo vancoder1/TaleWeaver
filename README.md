@@ -5,7 +5,7 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 ## 🌟 Features
 
 - **Dynamic Storytelling**: Experience narratives that evolve based on your decisions, making each playthrough unique.
-- **Offline or Online**: Play on your own PC with [Ollama](https://ollama.com), or use a free online provider: Google AI Studio, NVIDIA, Cloudflare or Groq.
+- **Offline or Online**: Play on your own PC with [Ollama](https://ollama.com), or use a free online provider: Google AI Studio, NVIDIA or Cloudflare.
 - **Long Stories**: Old events are folded into a summary, so the game master remembers them without running out of room.
 - **Your Language**: Play in English, Russian, Chinese, Japanese, French or German.
 - **Customizable Worlds**: Set the stage for your adventures with customizable world settings and parameters.
@@ -72,7 +72,6 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
     | Google AI Studio | [aistudio.google.com](https://aistudio.google.com/apikey) | the most turns a day |
     | NVIDIA | [build.nvidia.com](https://build.nvidia.com) | the smartest models, 40 turns a minute |
     | Cloudflare | [dash.cloudflare.com](https://dash.cloudflare.com), put your account ID in the server address | about 200 turns a day |
-    | Groq | [console.groq.com](https://console.groq.com/keys) | about 35 turns a day |
 
     Google's free tier may use what you send to improve its models. Keys are saved to `config/settings.json`, which git ignores, so they never get pushed.
 
@@ -109,7 +108,7 @@ This project is licensed under the [MIT License](LICENSE).
 ## 🙏 Acknowledgements
 
 - [Ollama](https://ollama.com) for running the models on your own PC.
-- [Google AI Studio](https://aistudio.google.com), [NVIDIA](https://build.nvidia.com), [Cloudflare](https://developers.cloudflare.com/workers-ai) and [GROQ](https://groq.com) for their free AI models.
+- [Google AI Studio](https://aistudio.google.com), [NVIDIA](https://build.nvidia.com) and [Cloudflare](https://developers.cloudflare.com/workers-ai) for their free AI models.
 
 ## 📬 Contact
 

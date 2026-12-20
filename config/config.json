@@ -32,11 +32,6 @@
                 "base_url": "https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai/v1",
                 "api_key": "YOUR_CLOUDFLARE_API_TOKEN",
                 "model": "@cf/zai-org/glm-4.7-flash"
-            },
-            "Groq": {
-                "base_url": "https://api.groq.com/openai/v1",
-                "api_key": "YOUR_GROQ_API_KEY",
-                "model": "openai/gpt-oss-120b"
             }
         },
         "recent_messages": 6,
