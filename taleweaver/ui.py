@@ -60,11 +60,11 @@ def build_ui(game: Game) -> gr.Blocks:
                 story_title = gr.Markdown(lambda: _story_title(game), elem_id='story-title')
                 chat = gr.Chatbot(
                     value=lambda: game.story.chat if game.story else [],
-                    type='messages', layout='panel', height=None, max_height=620, show_label=False,
+                    type='messages', layout='panel', height=None, min_height=240, max_height='calc(100dvh - 300px)', show_label=False,
                     container=False, placeholder=EMPTY_STORY, elem_id='story',
                 )
                 with gr.Row(equal_height=True, elem_id='actions'):
-                    action = gr.Textbox(show_label=False, placeholder='What do you do?', scale=1, container=False, autofocus=True)
+                    action = gr.Textbox(show_label=False, placeholder='What do you do?', scale=1, min_width=100, container=False, autofocus=True)
                     act_button = gr.Button('Act', variant='primary', scale=0, min_width=80)
                     continue_button = gr.Button('Continue', scale=0, min_width=80)
 

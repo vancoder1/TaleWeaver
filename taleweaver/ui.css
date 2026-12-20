@@ -43,6 +43,11 @@ button[role="tab"][aria-selected="true"] {
     margin: 0;
 }
 
+/* Gradio sets the chat text size on the innermost elements, so set its variable */
+#story {
+    --chatbot-text-size: 1.125rem;
+}
+
 /* Its only button is Clear, which empties the screen but not the save */
 #story .icon-button-wrapper {
     display: none;
@@ -69,20 +74,19 @@ button[role="tab"][aria-selected="true"] {
 
 #story .message-wrap {
     font-family: var(--story-font);
-    font-size: 1.125rem;
-    line-height: 1.7;
-    color: var(--body-text-color);
 }
 
 #story .message-wrap p {
     margin: 0 0 0.9em;
+    line-height: 1.7;
 }
 
 #story .message-wrap p:last-child {
     margin-bottom: 0;
 }
 
-#story .user .message-content {
+#story .user .message-content,
+#story .user .message-content * {
     font-style: italic;
     color: var(--body-text-color-subdued);
 }
