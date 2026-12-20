@@ -95,3 +95,16 @@ button[role="tab"][aria-selected="true"] {
 #actions {
     margin-top: 1rem;
 }
+
+#story .placeholder-content {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 200px;
+}
+
+#story .placeholder p {
+    font-family: var(--story-font);
+    font-style: italic;
+    color: var(--body-text-color-subdued);
+}

@@ -27,6 +27,7 @@ THEME = gr.themes.Base(
     button_secondary_background_fill_dark='*neutral_800',
 )
 EMPTY_STORY = 'Start a new story or load a saved one in the Library.'
+WAITING_STORY = 'Waiting for the game master. If nothing comes, press Continue.'
 # Story names can have underscores, which Markdown would turn into italics
 MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
 
@@ -48,6 +49,12 @@ def _story_title(game: Game) -> str:
     return f"## {_escape_markdown(game.story.name)}\nPlaying as {_escape_markdown(game.config.get('character.name'))}"
 
 
+def _story_chat(game: Game) -> gr.Chatbot:
+    if not game.story:
+        return gr.Chatbot(value=[], type='messages', placeholder=EMPTY_STORY)
+    return gr.Chatbot(value=game.story.chat, type='messages', placeholder=WAITING_STORY)
+
+
 def _escape_markdown(text: str) -> str:
     return MARKDOWN_SPECIAL.sub(r'\\\1', text)
 
@@ -61,9 +68,8 @@ def build_ui(game: Game) -> gr.Blocks:
             with gr.Tab('Story', id='play'):
                 story_title = gr.Markdown(lambda: _story_title(game), elem_id='story-title')
                 chat = gr.Chatbot(
-                    value=lambda: game.story.chat if game.story else [],
                     type='messages', layout='panel', height=None, min_height=240, max_height='calc(100dvh - 300px)', show_label=False,
-                    container=False, placeholder=EMPTY_STORY, elem_id='story',
+                    container=False, elem_id='story',
                 )
                 with gr.Row(equal_height=True, elem_id='actions'):
                     action = gr.Textbox(show_label=False, placeholder='What do you do?', scale=1, min_width=100, container=False, autofocus=True)
@@ -96,12 +102,12 @@ def build_ui(game: Game) -> gr.Blocks:
         def start(name: str, story_setting: str, story_language: str) -> Any:
             game.start(name, story_setting, story_language)
             stories = gr.Dropdown(choices=game.list_stories(), value=game.story.name)
-            return game.story.chat, _story_title(game), stories, gr.Tabs(selected='play')
+            return _story_chat(game), _story_title(game), stories, gr.Tabs(selected='play')
 
         @_show_errors
         def load(name: str, story_language: str) -> Any:
             game.load(name, story_language)
-            return game.story.chat, _story_title(game), gr.Tabs(selected='play')
+            return _story_chat(game), _story_title(game), gr.Tabs(selected='play')
 
         @_show_errors
         def show_story_language(name: str) -> Any:
@@ -143,6 +149,7 @@ def build_ui(game: Game) -> gr.Blocks:
         continue_button.click(continue_story, None, chat, concurrency_id='story')
         save_character_button.click(save_character, [character_name, backstory], story_title)
         save_ai_button.click(save_ai_settings, [api_key, model, system_prompt])
+        ui.load(lambda: _story_chat(game), None, chat)
         ui.load(lambda: gr.Dropdown(choices=game.list_stories()), None, saved_stories)
 
     return ui
