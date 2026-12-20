@@ -48,6 +48,10 @@ if errorlevel 1 (
     goto run
 )
 for /f "delims=" %%m in ('python -c "from taleweaver.config import Config; print(Config().get('ai_settings.providers.Ollama.model'))"') do set OLLAMA_MODEL=%%m
+if not defined OLLAMA_MODEL (
+    echo Failed to read the offline model from config\config.json.
+    goto run
+)
 echo Downloading the offline model %OLLAMA_MODEL%, this can take a while
 ollama pull %OLLAMA_MODEL%
 if errorlevel 1 (
