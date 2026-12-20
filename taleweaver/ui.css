@@ -1,0 +1,158 @@
+:root {
+    --story-font: 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+}
+
+/* Lets the browser draw dark scrollbars on the dark page */
+.dark {
+    color-scheme: dark;
+}
+
+/* One column about as wide as a book page, so lines stay easy to read */
+.gradio-container {
+    width: 100% !important;
+    max-width: 760px !important;
+    margin: 0 auto !important;
+}
+
+/* Less side padding on a phone, the screen is narrow enough already */
+.gradio-container main.app {
+    padding-left: clamp(1rem, 4vw, 2rem) !important;
+    padding-right: clamp(1rem, 4vw, 2rem) !important;
+}
+
+footer {
+    display: none !important;
+}
+
+button[role="tab"] {
+    color: var(--body-text-color-subdued);
+}
+
+button[role="tab"][aria-selected="true"] {
+    color: var(--body-text-color);
+}
+
+#logo h1 {
+    font-family: var(--story-font);
+    font-weight: normal;
+    font-size: 0.8rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    text-align: center;
+    color: var(--body-text-color-subdued);
+    margin: 0 0 0.5rem;
+}
+
+/* One line, so the story box below can count on the space it has */
+#story-title h2 {
+    font-family: var(--story-font);
+    font-weight: normal;
+    font-size: 1.75rem;
+    margin: 1.25rem 0 0.25rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#story-title p {
+    color: var(--body-text-color-subdued);
+    margin: 0;
+}
+
+/* Gradio sets the chat text size on the innermost elements, so set its variable */
+#story {
+    --chatbot-text-size: 1.125rem;
+}
+
+/* Its only button is Clear, which empties the screen but not the save */
+#story .icon-button-wrapper {
+    display: none;
+}
+
+#story .message-row,
+#story .message {
+    background: transparent;
+    border: none;
+}
+
+#story .message-row .message {
+    margin: 0;
+    padding: 0;
+}
+
+#story .message-row {
+    padding: 0.6rem 1.5rem;
+}
+
+#story .message-row:first-child {
+    padding-top: 1.5rem;
+}
+
+#story .message-wrap {
+    font-family: var(--story-font);
+}
+
+/* Gradio dims chat text a little, which makes the grey lines too faint */
+#story .message-content,
+#story .prose {
+    opacity: 1;
+}
+
+#story .message-wrap p {
+    margin: 0 0 0.9em;
+    line-height: 1.7;
+}
+
+#story .message-wrap p:last-child {
+    margin-bottom: 0;
+}
+
+#story .user .message-content,
+#story .user .message-content * {
+    font-style: italic;
+    color: var(--body-text-color-subdued);
+}
+
+#actions {
+    margin-top: 1rem;
+}
+
+/* Gradio takes the outline off inputs, which leaves no sign of focus */
+textarea:focus,
+input:focus {
+    outline: 1px solid var(--body-text-color-subdued) !important;
+    outline-offset: -1px;
+}
+
+/* On a phone the buttons go under the input, and the story box gives them room */
+@media (max-width: 500px) {
+    button[role="tab"] {
+        padding-left: 0.5rem;
+        padding-right: 0.5rem;
+    }
+
+    #story {
+        height: calc(100dvh - 360px) !important;
+    }
+
+    #action {
+        flex-basis: 100%;
+    }
+
+    #actions button {
+        flex-grow: 1 !important;
+    }
+}
+
+#story .placeholder-content {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 200px;
+}
+
+#story .placeholder p {
+    font-family: var(--story-font);
+    font-style: italic;
+    color: var(--body-text-color-subdued);
+}

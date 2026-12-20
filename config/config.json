@@ -24,7 +24,7 @@
         "stories_dir": "data/chats"
     },
     "user_messages": {
-        "error_api_key": "Groq didn't accept the API key. Put yours in Settings.",
+        "error_api_key": "Groq didn't accept the API key. Put yours in Game master.",
         "error_ai_generation": "The game master couldn't answer. Please try again.",
         "error_story_name": "Use up to 50 letters, numbers, spaces and dashes for the story name.",
         "error_story_exists": "There's already a story with that name. Load it or pick another name.",
