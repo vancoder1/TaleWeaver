@@ -93,6 +93,9 @@ class Game:
         self.config.set('character.backstory', backstory)
 
     def save_ai_settings(self, provider: str, base_url: str, api_key: str, model: str, system_prompt: str) -> None:
+        # The openai client won't even start without a key
+        if provider != OLLAMA and not api_key.strip():
+            raise GameError(self._message('error_api_key'))
         # Only what changed, so later defaults for the rest still reach the player
         changes = {
             'ai_settings.provider': provider,
