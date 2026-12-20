@@ -1,6 +1,10 @@
-from typing import Dict, List
+from typing import Any, Dict, List
 
+import requests
 from openai import OpenAI
+
+# A local model can take minutes to load and answer on a slow PC
+OLLAMA_TIMEOUT = 600
 
 
 class Storyteller:
@@ -15,6 +19,28 @@ class Storyteller:
             messages=[{'role': 'system', 'content': system_prompt}, *messages],
         )
         return response.choices[0].message.content
+
+    def summarize(self, summary_prompt: str, summary: str, messages: List[Dict[str, str]]) -> str:
+        return self.tell(summary_prompt, [{'role': 'user', 'content': summary_request(summary, messages)}])
+
+
+class OllamaStoryteller:
+    def __init__(self, base_url: str, model: str, options: Dict[str, Any]):
+        self.base_url = base_url.rstrip('/')
+        self.model = model
+        self.options = options
+
+    def tell(self, system_prompt: str, messages: List[Dict[str, str]]) -> str:
+        # Ollama's OpenAI API ignores num_ctx and quietly cuts long stories short
+        response = requests.post(f"{self.base_url}/api/chat", timeout=OLLAMA_TIMEOUT, json={
+            'model': self.model,
+            'messages': [{'role': 'system', 'content': system_prompt}, *messages],
+            'stream': False,
+            'think': False,
+            'options': self.options,
+        })
+        response.raise_for_status()
+        return response.json()['message']['content']
 
     def summarize(self, summary_prompt: str, summary: str, messages: List[Dict[str, str]]) -> str:
         return self.tell(summary_prompt, [{'role': 'user', 'content': summary_request(summary, messages)}])

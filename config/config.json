@@ -4,8 +4,20 @@
         "backstory": "A brave warrior on a quest to save the kingdom."
     },
     "ai_settings": {
-        "provider": "Google AI Studio",
+        "provider": "Ollama",
         "providers": {
+            "Ollama": {
+                "base_url": "http://localhost:11434",
+                "api_key": "",
+                "model": "huihui_ai/qwen3.5-abliterated:9b",
+                "options": {
+                    "num_ctx": 16384,
+                    "temperature": 0.7,
+                    "top_p": 0.8,
+                    "top_k": 20,
+                    "presence_penalty": 1.5
+                }
+            },
             "Google AI Studio": {
                 "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
                 "api_key": "YOUR_GOOGLE_API_KEY",
@@ -45,6 +57,7 @@
         "stories_dir": "data/chats"
     },
     "user_messages": {
+        "error_ollama": "Ollama didn't answer. Make sure it's running and has the model from Game master: ollama pull followed by the model name.",
         "error_api_key": "The API key wasn't accepted. Put yours in Game master.",
         "error_ai_generation": "The game master couldn't answer. Please try again.",
         "error_story_name": "Use up to 50 letters, numbers, spaces and dashes for the story name.",

@@ -97,7 +97,7 @@ def build_ui(game: Game) -> gr.Blocks:
             with gr.Tab('Game master', id='settings'):
                 provider = gr.Dropdown(label='Provider', choices=game.providers(), value=None)
                 base_url = gr.Textbox(label='Server address')
-                api_key = gr.Textbox(label='API key', type='password')
+                api_key = gr.Textbox(label='API key', type='password', placeholder='Not needed for Ollama')
                 model = gr.Textbox(label='Model')
                 system_prompt = gr.Textbox(label='Game master prompt', lines=8, value=lambda: game.config.get('ai_settings.system_prompt'))
                 save_ai_button = gr.Button('Save AI settings', variant='primary')

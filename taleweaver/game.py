@@ -1,4 +1,4 @@
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Union
 
 import openai
 import requests
@@ -7,11 +7,12 @@ from deep_translator.exceptions import NotValidLength, RequestError, TooManyRequ
 
 from taleweaver.config import Config
 from taleweaver.story import Story, is_valid_name, list_stories, story_exists
-from taleweaver.storyteller import Storyteller
+from taleweaver.storyteller import OllamaStoryteller, Storyteller
 
 from loguru import logger
 
 CONTINUE_PROMPT = 'Continue the story.'
+OLLAMA = 'Ollama'
 TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException)
 
 
@@ -25,8 +26,12 @@ class Game:
         self.story: Optional[Story] = None
         self.storyteller = self._initialize_storyteller()
 
-    def _initialize_storyteller(self) -> Storyteller:
-        return Storyteller(*self.provider_settings(self.config.get('ai_settings.provider')))
+    def _initialize_storyteller(self) -> Union[Storyteller, OllamaStoryteller]:
+        provider = self.config.get('ai_settings.provider')
+        base_url, api_key, model = self.provider_settings(provider)
+        if provider == OLLAMA:
+            return OllamaStoryteller(base_url, model, self._provider_setting(provider, 'options'))
+        return Storyteller(base_url, api_key, model)
 
     def providers(self) -> List[str]:
         # From the defaults, settings.json only has the providers the player changed
@@ -114,6 +119,9 @@ class Game:
         except openai.APIError as e:
             logger.error(f"Failed to get a reply from the AI: {e}")
             raise GameError(self._message('error_ai_generation'))
+        except requests.RequestException as e:
+            logger.error(f"Failed to get a reply from Ollama: {e}")
+            raise GameError(self._message('error_ollama'))
         translated_reply = self._translate(reply, 'en', story.language)
         story.messages = messages + [{'role': 'assistant', 'content': reply}]
         return translated_reply
@@ -127,7 +135,7 @@ class Game:
         old_messages = story.messages[:-recent]
         try:
             story.summary = self.storyteller.summarize(self.config.get('ai_settings.summary_prompt'), story.summary, old_messages)
-        except openai.APIError as e:
+        except (openai.APIError, requests.RequestException) as e:
             # Keep the messages and try again after the next turn
             logger.error(f"Failed to summarize the story: {e}")
             return
