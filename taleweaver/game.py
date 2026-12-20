@@ -1,4 +1,4 @@
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import openai
 import requests
@@ -116,7 +116,7 @@ class Game:
         messages = story.messages + [{'role': 'user', 'content': text}]
         try:
             reply = self.storyteller.tell(self._system_prompt(), messages)
-        except openai.AuthenticationError as e:
+        except (openai.AuthenticationError, openai.PermissionDeniedError) as e:
             logger.error(f"Failed to get a reply, the key wasn't accepted: {e}")
             raise GameError(self._message('error_api_key'))
         except openai.RateLimitError as e:
@@ -203,7 +203,7 @@ class Game:
     def _stories_dir(self) -> str:
         return self.config.get('application_paths.stories_dir')
 
-    def _provider_setting(self, provider: str, key: str) -> str:
+    def _provider_setting(self, provider: str, key: str) -> Any:
         return self.config.get(f'ai_settings.providers.{provider}.{key}')
 
     def _message(self, key: str) -> str:

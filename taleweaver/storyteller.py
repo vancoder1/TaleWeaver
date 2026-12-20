@@ -10,15 +10,19 @@ OLLAMA_TIMEOUT = 600
 class Storyteller:
     def __init__(self, base_url: str, api_key: str, model: str):
         self.model = model
+        self.client = self._initialize_client(base_url, api_key)
+
+    def _initialize_client(self, base_url: str, api_key: str) -> OpenAI:
         # Always pass the key, or an OPENAI_API_KEY on the PC gets sent to another site
-        self.client = OpenAI(base_url=base_url, api_key=api_key)
+        return OpenAI(base_url=base_url, api_key=api_key)
 
     def tell(self, system_prompt: str, messages: List[Dict[str, str]]) -> str:
         response = self.client.chat.completions.create(
             model=self.model,
             messages=[{'role': 'system', 'content': system_prompt}, *messages],
         )
-        return response.choices[0].message.content
+        # Some free providers answer with no choices at all, the game treats it as empty
+        return response.choices[0].message.content if response.choices else ''
 
     def summarize(self, summary_prompt: str, summary: str, messages: List[Dict[str, str]]) -> str:
         return self.tell(summary_prompt, [{'role': 'user', 'content': summary_request(summary, messages)}])
