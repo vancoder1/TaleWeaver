@@ -59,7 +59,7 @@ button[role="tab"][aria-selected="true"] {
     border: none;
 }
 
-#story .message {
+#story .message-row .message {
     margin: 0;
     padding: 0;
 }
