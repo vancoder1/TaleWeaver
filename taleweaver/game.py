@@ -116,12 +116,19 @@ class Game:
         except openai.AuthenticationError as e:
             logger.error(f"Failed to get a reply, the key wasn't accepted: {e}")
             raise GameError(self._message('error_api_key'))
+        except openai.RateLimitError as e:
+            logger.error(f"Failed to get a reply, the free limit is used up: {e}")
+            raise GameError(self._message('error_rate_limit'))
         except openai.APIError as e:
             logger.error(f"Failed to get a reply from the AI: {e}")
             raise GameError(self._message('error_ai_generation'))
         except requests.RequestException as e:
             logger.error(f"Failed to get a reply from Ollama: {e}")
             raise GameError(self._message('error_ollama'))
+        if not reply:
+            # Gemini answers with nothing when its safety filter blocks a scene
+            logger.error('Failed to get a reply, the AI sent back nothing')
+            raise GameError(self._message('error_ai_generation'))
         translated_reply = self._translate(reply, 'en', story.language)
         story.messages = messages + [{'role': 'assistant', 'content': reply}]
         return translated_reply
