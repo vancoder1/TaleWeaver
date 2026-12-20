@@ -29,7 +29,7 @@ THEME = gr.themes.Base(
     button_secondary_background_fill_dark='*neutral_800',
 )
 EMPTY_STORY = 'Start a new story or load a saved one in the Library.'
-WAITING_STORY = 'Waiting for the game master. If nothing comes, press Continue.'
+WAITING_STORY = "The story hasn't started yet. Press Continue if nothing comes."
 # Story names can have underscores, which Markdown would turn into italics
 MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
 
