@@ -21,8 +21,9 @@ button[role="tab"][aria-selected="true"] {
     color: var(--body-text-color);
 }
 
-#logo p {
+#logo h1 {
     font-family: var(--story-font);
+    font-weight: normal;
     font-size: 0.8rem;
     letter-spacing: 0.3em;
     text-transform: uppercase;

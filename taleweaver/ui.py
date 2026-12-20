@@ -54,7 +54,7 @@ def build_ui(game: Game) -> gr.Blocks:
     languages = list(game.config.get('game_options.languages'))
 
     with gr.Blocks(theme=THEME, css_paths=CSS_PATH, title='TaleWeaver') as ui:
-        gr.Markdown('TaleWeaver', elem_id='logo')
+        gr.Markdown('# TaleWeaver', elem_id='logo')
         with gr.Tabs() as tabs:
             with gr.Tab('Story', id='play'):
                 story_title = gr.Markdown(lambda: _story_title(game), elem_id='story-title')
