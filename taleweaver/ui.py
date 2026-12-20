@@ -95,8 +95,10 @@ def build_ui(game: Game) -> gr.Blocks:
                 save_character_button = gr.Button('Save character', variant='primary')
 
             with gr.Tab('Game master', id='settings'):
-                api_key = gr.Textbox(label='Groq API key', type='password', value=lambda: game.config.get('ai_settings.api_key'))
-                model = gr.Textbox(label='Model', value=lambda: game.config.get('ai_settings.model'))
+                provider = gr.Dropdown(label='Provider', choices=game.providers(), value=None)
+                base_url = gr.Textbox(label='Server address')
+                api_key = gr.Textbox(label='API key', type='password', placeholder='Not needed for Ollama')
+                model = gr.Textbox(label='Model')
                 system_prompt = gr.Textbox(label='Game master prompt', lines=8, value=lambda: game.config.get('ai_settings.system_prompt'))
                 save_ai_button = gr.Button('Save AI settings', variant='primary')
 
@@ -135,9 +137,12 @@ def build_ui(game: Game) -> gr.Blocks:
             gr.Info('Character saved.')
             return _story_title(game)
 
+        def show_provider(name: str) -> Any:
+            return game.provider_settings(name)
+
         @_show_errors
-        def save_ai_settings(key: str, model_name: str, prompt: str) -> None:
-            game.save_ai_settings(key, model_name, prompt)
+        def save_ai_settings(name: str, address: str, key: str, model_name: str, prompt: str) -> None:
+            game.save_ai_settings(name, address, key, model_name, prompt)
             gr.Info('AI settings saved.')
 
         # One story is played at a time, so these never run side by side
@@ -150,7 +155,10 @@ def build_ui(game: Game) -> gr.Blocks:
         action.submit(act, action, [chat, action], concurrency_id='story')
         continue_button.click(continue_story, None, chat, concurrency_id='story')
         save_character_button.click(save_character, [character_name, backstory], story_title)
-        save_ai_button.click(save_ai_settings, [api_key, model, system_prompt])
+        # Switching provider shows its saved address, key and model, saving picks it
+        provider.change(show_provider, provider, [base_url, api_key, model])
+        save_ai_button.click(save_ai_settings, [provider, base_url, api_key, model, system_prompt])
+        ui.load(lambda: game.config.get('ai_settings.provider'), None, provider)
         ui.load(lambda: _story_chat(game), None, chat)
         ui.load(lambda: gr.Dropdown(choices=game.list_stories()), None, saved_stories)
 

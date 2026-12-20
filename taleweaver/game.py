@@ -1,17 +1,18 @@
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple, Union
 
-import groq
+import openai
 import requests
 from deep_translator import GoogleTranslator
 from deep_translator.exceptions import NotValidLength, RequestError, TooManyRequests, TranslationNotFound
 
 from taleweaver.config import Config
 from taleweaver.story import Story, is_valid_name, list_stories, story_exists
-from taleweaver.storyteller import Storyteller
+from taleweaver.storyteller import OllamaStoryteller, Storyteller
 
 from loguru import logger
 
 CONTINUE_PROMPT = 'Continue the story.'
+OLLAMA = 'Ollama'
 TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException)
 
 
@@ -25,8 +26,20 @@ class Game:
         self.story: Optional[Story] = None
         self.storyteller = self._initialize_storyteller()
 
-    def _initialize_storyteller(self) -> Storyteller:
-        return Storyteller(self.config.get('ai_settings.api_key'), self.config.get('ai_settings.model'))
+    def _initialize_storyteller(self) -> Union[Storyteller, OllamaStoryteller]:
+        provider = self.config.get('ai_settings.provider')
+        base_url, api_key, model = self.provider_settings(provider)
+        if provider == OLLAMA:
+            return OllamaStoryteller(base_url, model, self._provider_setting(provider, 'options'))
+        return Storyteller(base_url, api_key, model)
+
+    def providers(self) -> List[str]:
+        # From the defaults, settings.json only has the providers the player changed
+        return list(self.config.defaults['ai_settings']['providers'])
+
+    def provider_settings(self, provider: str) -> Tuple[str, str, str]:
+        return (self._provider_setting(provider, 'base_url'), self._provider_setting(provider, 'api_key'),
+                self._provider_setting(provider, 'model'))
 
     def list_stories(self) -> List[str]:
         return list_stories(self._stories_dir())
@@ -79,9 +92,18 @@ class Game:
         self.config.set('character.name', name.strip())
         self.config.set('character.backstory', backstory)
 
-    def save_ai_settings(self, api_key: str, model: str, system_prompt: str) -> None:
+    def save_ai_settings(self, provider: str, base_url: str, api_key: str, model: str, system_prompt: str) -> None:
+        # The openai client won't even start without a key
+        if provider != OLLAMA and not api_key.strip():
+            raise GameError(self._message('error_api_key'))
         # Only what changed, so later defaults for the rest still reach the player
-        changes = {'ai_settings.api_key': api_key.strip(), 'ai_settings.model': model.strip(), 'ai_settings.system_prompt': system_prompt}
+        changes = {
+            'ai_settings.provider': provider,
+            f'ai_settings.providers.{provider}.base_url': base_url.strip(),
+            f'ai_settings.providers.{provider}.api_key': api_key.strip(),
+            f'ai_settings.providers.{provider}.model': model.strip(),
+            'ai_settings.system_prompt': system_prompt,
+        }
         for key, value in changes.items():
             if value != self.config.get(key):
                 self.config.set(key, value)
@@ -89,16 +111,26 @@ class Game:
 
     def _tell(self, text: str) -> str:
         story = self._current_story()
-        # Before the request, so it never grows past what Groq takes
+        # Before the request, so it never grows past what the model takes
         self._summarize_old_messages()
         messages = story.messages + [{'role': 'user', 'content': text}]
         try:
             reply = self.storyteller.tell(self._system_prompt(), messages)
-        except groq.AuthenticationError as e:
-            logger.error(f"Failed to get a reply, Groq didn't accept the key: {e}")
+        except (openai.AuthenticationError, openai.PermissionDeniedError) as e:
+            logger.error(f"Failed to get a reply, the key wasn't accepted: {e}")
             raise GameError(self._message('error_api_key'))
-        except groq.APIError as e:
-            logger.error(f"Failed to get a reply from Groq: {e}")
+        except openai.RateLimitError as e:
+            logger.error(f"Failed to get a reply, the free limit is used up: {e}")
+            raise GameError(self._message('error_rate_limit'))
+        except openai.APIError as e:
+            logger.error(f"Failed to get a reply from the AI: {e}")
+            raise GameError(self._message('error_ai_generation'))
+        except requests.RequestException as e:
+            logger.error(f"Failed to get a reply from Ollama: {e}")
+            raise GameError(self._message('error_ollama'))
+        if not reply:
+            # Gemini answers with nothing when its safety filter blocks a scene
+            logger.error('Failed to get a reply, the AI sent back nothing')
             raise GameError(self._message('error_ai_generation'))
         translated_reply = self._translate(reply, 'en', story.language)
         story.messages = messages + [{'role': 'assistant', 'content': reply}]
@@ -112,11 +144,15 @@ class Game:
             return
         old_messages = story.messages[:-recent]
         try:
-            story.summary = self.storyteller.summarize(self.config.get('ai_settings.summary_prompt'), story.summary, old_messages)
-        except groq.APIError as e:
+            summary = self.storyteller.summarize(self.config.get('ai_settings.summary_prompt'), story.summary, old_messages)
+        except (openai.APIError, requests.RequestException) as e:
             # Keep the messages and try again after the next turn
             logger.error(f"Failed to summarize the story: {e}")
             return
+        if not summary:
+            logger.error('Failed to summarize the story, the AI sent back nothing')
+            return
+        story.summary = summary
         story.messages = story.messages[-recent:]
 
     def _system_prompt(self) -> str:
@@ -166,6 +202,9 @@ class Game:
 
     def _stories_dir(self) -> str:
         return self.config.get('application_paths.stories_dir')
+
+    def _provider_setting(self, provider: str, key: str) -> Any:
+        return self.config.get(f'ai_settings.providers.{provider}.{key}')
 
     def _message(self, key: str) -> str:
         return self.config.get(f'user_messages.{key}')
