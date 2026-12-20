@@ -16,7 +16,7 @@ THEME = gr.themes.Base(
 ).set(
     # The default greys are too faint to read on white
     body_text_color_subdued='*neutral_500',
-    input_placeholder_color='*neutral_600',
+    input_placeholder_color='*neutral_500',
     input_placeholder_color_dark='*neutral_400',
     body_background_fill_dark='*neutral_950',
     block_background_fill_dark='*neutral_900',
