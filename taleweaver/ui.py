@@ -9,20 +9,22 @@ from taleweaver.game import Game, GameError
 
 CSS_PATH = os.path.join(os.path.dirname(__file__), 'ui.css')
 THEME = gr.themes.Base(
-    primary_hue=gr.themes.colors.amber,
+    primary_hue=gr.themes.colors.stone,
     neutral_hue=gr.themes.colors.stone,
-    font=[gr.themes.GoogleFont('Inter'), 'sans-serif'],
+    radius_size=gr.themes.sizes.radius_sm,
+    font=[gr.themes.Font(name) for name in ['Segoe UI', 'Helvetica Neue', 'Arial', 'sans-serif']],
 ).set(
-    body_background_fill_dark='radial-gradient(ellipse at top, #292018 0%, #0c0a09 70%)',
-    block_background_fill_dark='#171310',
+    body_background_fill_dark='*neutral_950',
+    block_background_fill_dark='*neutral_900',
+    input_background_fill_dark='*neutral_800',
+    button_primary_background_fill='*neutral_800',
+    button_primary_background_fill_hover='*neutral_700',
+    button_primary_background_fill_dark='*neutral_200',
+    button_primary_background_fill_hover_dark='*neutral_50',
+    button_primary_text_color_dark='*neutral_900',
+    button_secondary_background_fill_dark='*neutral_800',
 )
-# The story reads best on a dark page, and Gradio drops the class when the system goes light
-FORCE_DARK = '''() => {
-    const pin = () => document.body.classList.contains('dark') || document.body.classList.add('dark');
-    pin();
-    new MutationObserver(pin).observe(document.body, {attributes: true, attributeFilter: ['class']});
-}'''
-EMPTY_STORY = '### Your story will appear here\nStart a new one or load a saved one from the sidebar.'
+EMPTY_STORY = 'Start a new story or load a saved one on the Stories tab.'
 # Story names can have underscores, which Markdown would turn into italics
 MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
 
@@ -41,7 +43,7 @@ def _show_errors(callback: Callable) -> Callable:
 def _story_title(game: Game) -> str:
     if not game.story:
         return ''
-    return f"## {_escape_markdown(game.story.name)}\nPlaying as **{_escape_markdown(game.config.get('character.name'))}**"
+    return f"## {_escape_markdown(game.story.name)}\nPlaying as {_escape_markdown(game.config.get('character.name'))}"
 
 
 def _escape_markdown(text: str) -> str:
@@ -51,29 +53,31 @@ def _escape_markdown(text: str) -> str:
 def build_ui(game: Game) -> gr.Blocks:
     languages = list(game.config.get('game_options.languages'))
 
-    with gr.Blocks(theme=THEME, css_paths=CSS_PATH, js=FORCE_DARK, title='TaleWeaver') as ui:
-        with gr.Sidebar(width=340):
-            gr.Markdown('# TaleWeaver', elem_id='logo')
-            language = gr.Dropdown(label='Language', choices=languages, value=languages[0])
-            saved_stories = gr.Dropdown(label='Saved story', choices=game.list_stories(), value=None)
-            load_button = gr.Button('Load')
-            gr.Markdown('### New story')
-            story_name = gr.Textbox(label='Story name', placeholder='The Lost Crown')
-            setting = gr.Textbox(label='Setting', lines=4, placeholder='A medieval kingdom on the edge of war...')
-            start_button = gr.Button('Start', variant='primary')
-
+    with gr.Blocks(theme=THEME, css_paths=CSS_PATH, title='TaleWeaver') as ui:
+        gr.Markdown('TaleWeaver', elem_id='logo')
         with gr.Tabs() as tabs:
             with gr.Tab('Story', id='play'):
                 story_title = gr.Markdown(lambda: _story_title(game), elem_id='story-title')
                 chat = gr.Chatbot(
                     value=lambda: game.story.chat if game.story else [],
-                    type='messages', layout='panel', height='65vh', show_label=False,
-                    placeholder=EMPTY_STORY, elem_id='story',
+                    type='messages', layout='panel', height=None, max_height=620, show_label=False,
+                    container=False, placeholder=EMPTY_STORY, elem_id='story',
                 )
-                with gr.Row(equal_height=True):
-                    action = gr.Textbox(show_label=False, placeholder='What do you do?', scale=6, autofocus=True)
-                    act_button = gr.Button('Act', variant='primary', scale=1, min_width=90)
-                    continue_button = gr.Button('Continue', scale=1, min_width=90)
+                with gr.Row(equal_height=True, elem_id='actions'):
+                    action = gr.Textbox(show_label=False, placeholder='What do you do?', scale=1, container=False, autofocus=True)
+                    act_button = gr.Button('Act', variant='primary', scale=0, min_width=80)
+                    continue_button = gr.Button('Continue', scale=0, min_width=80)
+
+            with gr.Tab('Stories', id='stories'):
+                language = gr.Dropdown(label='Language', choices=languages, value=languages[0])
+                with gr.Row():
+                    with gr.Column(min_width=260):
+                        story_name = gr.Textbox(label='Story name', placeholder='The Lost Crown')
+                        setting = gr.Textbox(label='Setting', lines=4, placeholder='A medieval kingdom on the edge of war...')
+                        start_button = gr.Button('Start a new story', variant='primary')
+                    with gr.Column(min_width=260):
+                        saved_stories = gr.Dropdown(label='Saved story', choices=game.list_stories(), value=None)
+                        load_button = gr.Button('Load')
 
             with gr.Tab('Character', id='character'):
                 character_name = gr.Textbox(label='Character name', value=lambda: game.config.get('character.name'))

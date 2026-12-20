@@ -1,25 +1,46 @@
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=EB+Garamond:ital@0;1&display=swap');
+:root {
+    --story-font: 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+}
+
+/* One column about as wide as a book page, so lines stay easy to read */
+.gradio-container {
+    width: 100% !important;
+    max-width: 760px !important;
+    margin: 0 auto !important;
+}
 
 footer {
     display: none !important;
 }
 
-#logo h1 {
-    font-family: 'Cormorant Garamond', serif;
-    font-size: 2.4rem;
-    color: #fbbf24;
-    letter-spacing: 0.04em;
+button[role="tab"] {
+    color: var(--body-text-color-subdued);
+}
+
+button[role="tab"][aria-selected="true"] {
+    color: var(--body-text-color);
+}
+
+#logo p {
+    font-family: var(--story-font);
+    font-size: 0.8rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    text-align: center;
+    color: var(--body-text-color-subdued);
+    margin: 0 0 0.5rem;
 }
 
 #story-title h2 {
-    font-family: 'Cormorant Garamond', serif;
-    font-size: 2rem;
-    color: #fde68a;
-    margin-bottom: 0;
+    font-family: var(--story-font);
+    font-weight: normal;
+    font-size: 1.75rem;
+    margin: 1.25rem 0 0.25rem;
 }
 
-#story {
-    border: 1px solid #3a2f24;
+#story-title p {
+    color: var(--body-text-color-subdued);
+    margin: 0;
 }
 
 /* Its only button is Clear, which empties the screen but not the save */
@@ -33,16 +54,39 @@ footer {
     border: none;
 }
 
+#story .message {
+    margin: 0;
+    padding: 0;
+}
+
+#story .message-row {
+    padding: 0.6rem 1.5rem;
+}
+
+#story .message-row:first-child {
+    padding-top: 1.5rem;
+}
+
 #story .message-wrap {
-    font-family: 'EB Garamond', serif;
-    font-size: 1.35rem;
+    font-family: var(--story-font);
+    font-size: 1.125rem;
     line-height: 1.7;
-    color: #e7e0d6;
+    color: var(--body-text-color);
+}
+
+#story .message-wrap p {
+    margin: 0 0 0.9em;
+}
+
+#story .message-wrap p:last-child {
+    margin-bottom: 0;
 }
 
 #story .user .message-content {
     font-style: italic;
-    color: #fbbf24;
-    border-left: 2px solid #b45309;
-    padding-left: 0.8em;
+    color: var(--body-text-color-subdued);
+}
+
+#actions {
+    margin-top: 1rem;
 }
