@@ -5,6 +5,7 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 ## 🌟 Features
 
 - **Dynamic Storytelling**: Experience narratives that evolve based on your decisions, making each playthrough unique.
+- **Offline or Online**: Play on your own PC with [Ollama](https://ollama.com), or use a free online provider: Google AI Studio, NVIDIA, Cloudflare or Groq.
 - **Long Stories**: Old events are folded into a summary, so the game master remembers them without running out of room.
 - **Your Language**: Play in English, Russian, Chinese, Japanese, French or German.
 - **Customizable Worlds**: Set the stage for your adventures with customizable world settings and parameters.
@@ -22,6 +23,10 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 - **RAM**: 8GB or more
 - **Free Disk Space**: 1GB
 
+### To Play Offline:
+- **GPU**: 8GB of video memory, like an RTX 4060. It runs on less, just slower.
+- **Free Disk Space**: 7GB more for the model
+
 #### Notes:
 - **OS**: Compatible with Windows, Linux, and macOS.
 
@@ -32,6 +37,8 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 1. **Python 3.13**: Ensure Python is installed on your system. You can download it from [python.org](https://www.python.org/).
 
 2. **Miniconda**: Ensure Miniconda is installed. Don't forget to check `Add to PATH` during installation. Download it here [Miniconda](https://docs.anaconda.com/free/miniconda/index.html).
+
+3. **Ollama** (to play offline): install it from [ollama.com](https://ollama.com) before running the installer, it downloads the model for you.
 
 ### Steps
 
@@ -54,9 +61,20 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
     ```sh
     .\start_server_windows.bat
     ```
-    On other systems, run `pip install -r requirements.txt` once, then `python -m taleweaver` from the project folder. TaleWeaver opens in your browser.
+    On other systems, run `pip install -r requirements.txt` and `ollama pull huihui_ai/qwen3.5-abliterated:9b` once, then `python -m taleweaver` from the project folder. TaleWeaver opens in your browser.
 
-2. **Add your Groq API key**: get one at [console.groq.com](https://console.groq.com/keys) and put it in **Game master**. On a small phone that tab is under the **…** menu next to the others. It's saved to `config/settings.json`, which git ignores, so it never gets pushed.
+2. **Pick a game master** in **Game master**. On a small phone that tab is under the **…** menu next to the others.
+    - **Ollama** is the default and runs on your PC, no key and no limits. Keep Ollama running while you play.
+    - Or pick an online provider, put in its free API key and press **Save AI settings**:
+
+    | Provider | Free key | Free limit |
+    |---|---|---|
+    | Google AI Studio | [aistudio.google.com](https://aistudio.google.com/apikey) | the most turns a day |
+    | NVIDIA | [build.nvidia.com](https://build.nvidia.com) | the smartest models, 40 turns a minute |
+    | Cloudflare | [dash.cloudflare.com](https://dash.cloudflare.com), put your account ID in the server address | about 200 turns a day |
+    | Groq | [console.groq.com](https://console.groq.com/keys) | about 35 turns a day |
+
+    Google's free tier may use what you send to improve its models. Keys are saved to `config/settings.json`, which git ignores, so they never get pushed.
 
 3. **Set up your character** in **Character**: a name and a backstory.
 
@@ -73,7 +91,7 @@ taleweaver/
   config.py           reads the defaults and your settings
   game.py             the rules: character, story, translation, memory
   story.py            saving and loading a story
-  storyteller.py      talks to Groq
+  storyteller.py      talks to Ollama or an online provider
   ui.py               the Gradio screen
   ui.css              its look: one column, a book font for the story
 data/chats/           your saved stories
@@ -90,7 +108,8 @@ This project is licensed under the [MIT License](LICENSE).
 
 ## 🙏 Acknowledgements
 
-- [GROQ](https://groq.com) for providing the core AI models.
+- [Ollama](https://ollama.com) for running the models on your own PC.
+- [Google AI Studio](https://aistudio.google.com), [NVIDIA](https://build.nvidia.com), [Cloudflare](https://developers.cloudflare.com/workers-ai) and [GROQ](https://groq.com) for their free AI models.
 
 ## 📬 Contact
 
