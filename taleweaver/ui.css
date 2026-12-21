@@ -69,7 +69,7 @@ button[role="tab"][aria-selected="true"] {
     display: none;
 }
 
-/* Buttons under every paragraph are too busy, only the last and the one you point at */
+/* Only the last reply's buttons show, the rest on hover, or it gets busy */
 #story .message-buttons {
     opacity: 0;
     transition: opacity 0.15s;
@@ -82,9 +82,15 @@ button[role="tab"][aria-selected="true"] {
     opacity: 1;
 }
 
-/* Replies in a row share a group, but Retry and Undo only ever take back the last one */
-#story .message-buttons:not(:last-child) button[aria-label="Retry"],
-#story .message-buttons:not(:last-child) button[aria-label="Undo"] {
+/* A phone has no hover, so there they always show */
+@media (hover: none) {
+    #story .message-buttons {
+        opacity: 1;
+    }
+}
+
+/* Retry and Undo only under the last reply, by place as their labels get translated */
+#story .message-row:last-child .message-buttons:not(:last-child) button:nth-child(-n+2) {
     display: none;
 }
 
