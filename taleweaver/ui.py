@@ -38,6 +38,10 @@ EMPTY_STORY = 'Start a new story or load a saved one in the Library.'
 SETTING_PREVIEW = 300
 MEMORY_HINT = ('The game master folds older turns into these chapters and facts as the story goes on, '
                'and writes them in English. Fix anything it got wrong, like someone who died coming back.')
+# Saves, character cards, SillyTavern chats, KoboldAI saves and NovelAI scenarios
+STORY_FILES = ['.json', '.png', '.charx', '.jsonl', '.scenario']
+LORE_FILES = ['.json', '.png', '.charx', '.lorebook']
+CARD_FILES = ['.png', '.json', '.charx']
 LORE_HEADERS = ['Trigger words', 'Note']
 LORE_HINT = ('A note is sent to the game master only when one of its words, split by commas, comes up in the last few turns. '
              'A note with no words is always sent.')
@@ -152,7 +156,9 @@ def build_ui(game: Game) -> gr.Blocks:
                     row_count=(1, 'dynamic'), type='array', interactive=True, wrap=True, column_widths=['30%', '70%'], elem_id='lore',
                 )
                 gr.Markdown(LORE_HINT, elem_id='lore-hint')
-                save_memory_button = gr.Button('Save memory', variant='primary')
+                with gr.Row():
+                    save_memory_button = gr.Button('Save memory', variant='primary')
+                    import_lore_button = gr.UploadButton('Import world notes', file_types=LORE_FILES)
 
             with gr.Tab('Library', id='library') as library_tab:
                 language = gr.Dropdown(label='Language', choices=languages, value=languages[0])
@@ -177,7 +183,7 @@ def build_ui(game: Game) -> gr.Blocks:
                         setting = gr.Textbox(label='Setting', lines=4, placeholder='A medieval kingdom on the edge of war...')
                         play_as = gr.Dropdown(label='Play as', choices=game.characters(), value=None)
                         start_button = gr.Button('Start a new story', variant='primary')
-                        import_button = gr.UploadButton('Import a story', file_types=['.json'], size='sm')
+                        import_button = gr.UploadButton('Import a story or a card', file_types=STORY_FILES, size='sm')
 
             with gr.Tab('Characters', id='characters') as characters_tab:
                 characters = gr.Dropdown(label='Character', choices=game.characters(), value=None)
@@ -193,6 +199,9 @@ def build_ui(game: Game) -> gr.Blocks:
                     new_character_button = gr.Button('New character')
                     delete_character_button = gr.Button('Delete')
                     confirm_delete_character_button = gr.Button('Yes, delete it', variant='stop', visible=False)
+                with gr.Row():
+                    import_character_button = gr.UploadButton('Import a card', file_types=CARD_FILES, size='sm')
+                    download_card = gr.DownloadButton('Download card', size='sm', visible=False)
                 gr.Markdown(CHARACTER_HINT, elem_id='character-hint')
 
             with gr.Tab('Game master', id='settings'):
@@ -324,9 +333,22 @@ def build_ui(game: Game) -> gr.Blocks:
         def show_character(name: str) -> Any:
             delete_buttons = gr.Button(visible=True), gr.Button(visible=False)
             if not name:
-                return None, '', '', *delete_buttons
+                return None, '', '', *delete_buttons, gr.DownloadButton(visible=False)
             character_backstory, character_picture = game.character(name)
-            return character_picture, name, character_backstory, *delete_buttons
+            return (character_picture, name, character_backstory, *delete_buttons,
+                    gr.DownloadButton(value=game.export_character(name), visible=True))
+
+        @_show_errors
+        def import_character(path: str) -> Any:
+            name = game.import_character(path)
+            gr.Info(f"Imported {name}.")
+            return gr.Dropdown(choices=game.characters(), value=name), gr.Dropdown(choices=game.characters(), value=name)
+
+        @_show_errors
+        def import_lore(path: str) -> Any:
+            count = game.import_lore(path)
+            gr.Info(f"Added {count} world notes.")
+            return show_memory()
 
         def new_character() -> Any:
             return gr.Dropdown(value=None), None, '', ''
@@ -336,7 +358,7 @@ def build_ui(game: Game) -> gr.Blocks:
             game.save_character(name, character_backstory, character_picture)
             gr.Info(f"Saved {name.strip()}.")
             return (gr.Dropdown(choices=game.characters(), value=name.strip()), gr.Dropdown(choices=game.characters(), value=name.strip()),
-                    _story_title(game))
+                    _story_title(game), gr.DownloadButton(value=game.export_character(name.strip()), visible=True))
 
         def ask_to_delete_character() -> Any:
             return gr.Button(visible=False), gr.Button(visible=True)
@@ -395,12 +417,14 @@ def build_ui(game: Game) -> gr.Blocks:
         # The memory changes as the story is played, so it's read each time the tab opens
         memory_tab.select(show_memory, None, [note, facts, chapters, lore])
         save_memory_button.click(save_memory, [note, facts, chapters, lore], [note, facts, chapters, lore], concurrency_id='story')
+        import_lore_button.upload(import_lore, import_lore_button, [note, facts, chapters, lore], concurrency_id='story')
         characters_tab.select(show_characters, [characters, play_as], [characters, play_as])
         library_tab.select(show_characters, [characters, play_as], [characters, play_as])
         characters.change(show_character, characters,
-                          [picture, character_name, backstory, delete_character_button, confirm_delete_character_button])
+                          [picture, character_name, backstory, delete_character_button, confirm_delete_character_button, download_card])
+        import_character_button.upload(import_character, import_character_button, [characters, play_as])
         new_character_button.click(new_character, None, [characters, picture, character_name, backstory], queue=False)
-        save_character_button.click(save_character, [character_name, backstory, picture], [characters, play_as, story_title])
+        save_character_button.click(save_character, [character_name, backstory, picture], [characters, play_as, story_title, download_card])
         delete_character_button.click(ask_to_delete_character, None, [delete_character_button, confirm_delete_character_button], queue=False)
         confirm_delete_character_button.click(delete_character, characters, [characters, play_as])
         # Switching provider shows its saved address, key and model, saving picks it
