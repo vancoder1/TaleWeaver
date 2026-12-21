@@ -108,7 +108,9 @@ def read_png_texts(data: bytes) -> Dict[str, bytes]:
 
 
 def fill_names(text: str, character_name: str, player_name: str) -> str:
-    text = COMMENT_MACRO.sub('', text)
+    # Only up to the last }}, each unclosed {{// would search to the end again
+    end = text.rfind('}}') + 2
+    text = COMMENT_MACRO.sub('', text[:end]) + text[end:]
     text = CARD_CHARACTER_MACRO.sub(lambda _: character_name, text)
     return PLAYER_MACRO.sub(lambda _: player_name, text).strip()
 
