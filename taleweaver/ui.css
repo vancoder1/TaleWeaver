@@ -75,10 +75,17 @@ button[role="tab"][aria-selected="true"] {
     transition: opacity 0.15s;
 }
 
-#story .message-row:hover .message-buttons,
-#story .message-row:focus-within .message-buttons,
-#story .message-row:last-child .message-buttons {
+#story .message-row:last-child .message-buttons:last-child,
+#story .message:hover + .message-buttons,
+#story .message-buttons:hover,
+#story .message-buttons:focus-within {
     opacity: 1;
+}
+
+/* Replies in a row share a group, but Retry and Undo only ever take back the last one */
+#story .message-buttons:not(:last-child) button[aria-label="Retry"],
+#story .message-buttons:not(:last-child) button[aria-label="Undo"] {
+    display: none;
 }
 
 #story .message-row,
