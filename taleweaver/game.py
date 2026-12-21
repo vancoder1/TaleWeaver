@@ -1,4 +1,5 @@
-from typing import Any, Dict, List, Optional, Tuple, Union
+import threading
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 import openai
 import requests
@@ -13,7 +14,9 @@ from loguru import logger
 
 CONTINUE_PROMPT = 'Continue the story.'
 OLLAMA = 'Ollama'
-TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException)
+# deep-translator has no timeout of its own and can hang on a bad connection
+TRANSLATION_TIMEOUT = 20
+TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError)
 
 
 class GameError(Exception):
@@ -181,7 +184,7 @@ class Game:
         if source == target:
             return text
         # Text with no words in it comes back as None
-        return self._translate_with_google(text, source, target) or text
+        return _call_with_timeout(lambda: self._translate_with_google(text, source, target), TRANSLATION_TIMEOUT) or text
 
     def _translate_message(self, message: Dict[str, str], source: str, target: str) -> Dict[str, str]:
         return {'role': message['role'], 'content': self._translate_or_raise(message['content'], source, target)}
@@ -213,3 +216,24 @@ class Game:
 
     def _message(self, key: str) -> str:
         return self.config.get(f'user_messages.{key}')
+
+
+def _call_with_timeout(function: Callable[[], Any], timeout: float) -> Any:
+    result = {}
+
+    def run() -> None:
+        try:
+            result['value'] = function()
+        # Any error goes back to the caller, as if there were no thread
+        except Exception as e:
+            result['error'] = e
+
+    # Daemon, so a hung request doesn't keep the app from closing
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(timeout)
+    if thread.is_alive():
+        raise TimeoutError(f"No answer in {timeout} seconds")
+    if 'error' in result:
+        raise result['error']
+    return result.get('value')
