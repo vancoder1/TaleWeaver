@@ -38,6 +38,8 @@ CARD_FILES = ['.png', '.json', '.charx']
 IDEAS = 6
 # Story names can have underscores, which Markdown would turn into italics
 MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
+# Straight, curly, German, French and Japanese quotes, only shown in bold, never saved like that
+DIALOGUE = r'"[^"\n]+"|“[^”\n]+”|„[^“\n]+“|«[^»\n]+»|「[^」\n]+」|『[^』\n]+』'
 
 
 def _show_errors(callback: Callable) -> Callable:
@@ -79,7 +81,18 @@ def _story_chat(game: Game) -> gr.Chatbot:
 
 def _with_setting(game: Game, chat: List[Any]) -> List[Any]:
     # Gradio's Retry and Undo need a player line before the opening reply
-    return [{'role': 'user', 'content': game.story.setting.strip() or game.story.name}] + chat
+    return [{'role': 'user', 'content': game.story.setting.strip() or game.story.name}] + [_bold_dialogue(message) for message in chat]
+
+
+def _bold_dialogue(message: Dict[str, Any]) -> Dict[str, Any]:
+    if message['role'] != 'assistant':
+        return message
+    # A tag, as Markdown's ** isn't bold next to a letter, like in Chinese and Korean
+    return {**message, 'content': re.sub(f'({DIALOGUE})', r'<strong>\1</strong>', message['content'])}
+
+
+def _unbold_dialogue(text: str) -> str:
+    return re.sub(f'<strong>({DIALOGUE})</strong>', r'\1', text)
 
 
 def _memory_texts(game: Game) -> Tuple[str, str, str]:
@@ -134,7 +147,7 @@ def build_ui(game: Game) -> gr.Blocks:
                 story_title = gr.Markdown(lambda: _story_title(game), elem_id='story-title')
                 chat = gr.Chatbot(
                     type='messages', layout='panel', height='calc(100dvh - 330px)', min_height=240, show_label=False,
-                    container=False, editable='all', elem_id='story',
+                    container=False, editable='all', group_consecutive_messages=False, elem_id='story',
                 )
                 with gr.Row(equal_height=True, elem_id='actions'):
                     # Enter sends, Shift+Enter starts a new line, the box grows up to max_lines
@@ -329,6 +342,8 @@ def build_ui(game: Game) -> gr.Blocks:
         def edit(data: gr.EditData) -> Any:
             if data.index == 0:
                 game.edit_setting(data.value)
+            elif game.story.chat[data.index - 1]['role'] == 'assistant':
+                game.edit(data.index - 1, _unbold_dialogue(data.value))
             else:
                 game.edit(data.index - 1, data.value)
             return _with_setting(game, game.story.chat)

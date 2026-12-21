@@ -308,7 +308,7 @@ class Game:
 
     def edit(self, index: int, text: str) -> None:
         story = self._current_story()
-        # Gradio sends every message of the edited group, most of them unchanged
+        # Saving an edit without changing anything shouldn't translate it again
         if not text.strip() or text == story.chat[index]['content']:
             return
         story.chat[index] = {'role': story.chat[index]['role'], 'content': text}

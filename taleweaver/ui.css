@@ -89,11 +89,6 @@ button[role="tab"][aria-selected="true"] {
     }
 }
 
-/* Retry and Undo only under the last reply, by place as their labels get translated */
-#story .message-row:last-child .message-buttons:not(:last-child) button:nth-child(-n+2) {
-    display: none;
-}
-
 #story .message-row,
 #story .message {
     background: transparent;
@@ -132,10 +127,39 @@ button[role="tab"][aria-selected="true"] {
     margin-bottom: 0;
 }
 
-#story .user .message-content,
-#story .user .message-content * {
+/* The setting opens the story, so it reads like a book's foreword */
+#story .message-row:first-child .message-content,
+#story .message-row:first-child .message-content * {
     font-style: italic;
     color: var(--body-text-color-subdued);
+}
+
+/* The player's own lines in plain type with a rule, so turns don't run together */
+#story .user-row:not(:first-child) {
+    margin-top: 0.75rem;
+}
+
+#story .user-row:not(:first-child) .message-content {
+    font-family: var(--font);
+    border-left: 3px solid var(--border-color-primary);
+    padding-left: 0.9rem;
+}
+
+#story .user-row:not(:first-child) .message-content * {
+    color: var(--body-text-color-subdued);
+    line-height: 1.5;
+}
+
+#story .bot strong {
+    font-weight: 600;
+}
+
+/* A big first letter on the opening reply, like the first page of a chapter */
+#story .message-row:nth-child(1 of .bot-row) .message-content p:first-child::first-letter {
+    float: left;
+    font-size: 3.2em;
+    line-height: 0.85;
+    padding: 0.08em 0.1em 0 0;
 }
 
 #actions {
