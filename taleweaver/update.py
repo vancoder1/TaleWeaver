@@ -1,15 +1,15 @@
-import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import zipfile
+from http.client import HTTPException
 from typing import IO, List, Tuple
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-REPO_API = 'https://api.github.com/repos/vancoder1/TaleWeaver'
+ZIP_URL = 'https://api.github.com/repos/vancoder1/TaleWeaver/zipball/main'
 USER_AGENT = 'TaleWeaver-updater'
 MAX_ZIP_SIZE = 100 * 1024 * 1024
 TIMEOUT = 30
@@ -32,18 +32,6 @@ def _open(url: str) -> IO[bytes]:
         raise
     except URLError as e:
         raise UpdateError(f"Can't reach GitHub, check your internet connection: {e.reason}")
-
-
-def _find_download() -> Tuple[str, str]:
-    try:
-        with _open(f"{REPO_API}/releases/latest") as response:
-            release = json.load(response)
-        return release['tag_name'], release['zipball_url']
-    except HTTPError as e:
-        if e.code != 404:
-            raise
-    # No releases yet, so take the newest code
-    return 'main', f"{REPO_API}/zipball/main"
 
 
 def _download(url: str, path: str) -> None:
@@ -85,6 +73,9 @@ def _release_files(archive: zipfile.ZipFile) -> List[Tuple[zipfile.ZipInfo, str]
 def _copy_release(zip_path: str, target: str) -> int:
     copied = 0
     with zipfile.ZipFile(zip_path) as archive:
+        # Check the whole zip first so a broken one doesn't leave half the files replaced
+        if archive.testzip() is not None:
+            raise zipfile.BadZipFile('a file in it is damaged')
         for member, path in _release_files(archive):
             if _is_kept(path):
                 continue
@@ -107,26 +98,26 @@ def _update_with_git() -> None:
 
 
 def _update_from_github() -> None:
-    print('Checking GitHub for the latest version...')
-    version, url = _find_download()
+    # The same code git pull gets, so ZIP and git installs stay alike
     with tempfile.TemporaryDirectory() as tmp:
         zip_path = os.path.join(tmp, 'taleweaver.zip')
-        print(f"Downloading {version}...")
-        _download(url, zip_path)
+        print('Downloading the latest TaleWeaver from GitHub...')
+        _download(ZIP_URL, zip_path)
         try:
             copied = _copy_release(zip_path, '.')
         except zipfile.BadZipFile:
             raise UpdateError('The download is damaged, try again later.')
-    print(f"Updated to {version}, {copied} files. Your stories and settings are kept.")
+    print(f"Updated {copied} files. Your stories and settings are kept.")
 
 
 def main() -> None:
     try:
-        if os.path.isdir('.git') and shutil.which('git'):
+        # In a git worktree .git is a file, not a folder
+        if os.path.exists('.git') and shutil.which('git'):
             _update_with_git()
         else:
             _update_from_github()
-    except (UpdateError, OSError) as e:
+    except (UpdateError, OSError, HTTPException) as e:
         print(f"Update failed: {e}")
         sys.exit(1)
     print('Requirements are installed the next time you start TaleWeaver.')
