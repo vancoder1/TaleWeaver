@@ -12,8 +12,7 @@
                 "model": "huihui_ai/qwen3.5-abliterated:9b",
                 "models": {
                     "huihui_ai/qwen3.5-abliterated:9b": "Qwen 3.5 9B uncensored, needs 8 GB of video memory",
-                    "huihui_ai/qwen3.5-abliterated:4B": "Qwen 3.5 4B uncensored, for 4 GB of video memory",
-                    "hf.co/llmfan46/gemma-4-26B-A4B-it-ultra-uncensored-heretic-GGUF:Q4_K_M": "Gemma 4 26B uncensored, writes best, needs 16 GB of video memory or 8 GB plus 24 GB of RAM"
+                    "huihui_ai/qwen3.5-abliterated:4B": "Qwen 3.5 4B uncensored, for 4 GB of video memory"
                 },
                 "options": {
                     "num_ctx": 16384,
