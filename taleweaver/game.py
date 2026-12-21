@@ -129,9 +129,9 @@ class Game:
     def start(self, name: str, setting: str, language: str, character_name: str) -> None:
         name = name.strip()
         if not is_valid_name(name):
-            raise GameError(self._message('error_story_name'))
+            raise GameError(self.text('error_story_name'))
         if story_exists(self._stories_dir(), name):
-            raise GameError(self._message('error_story_exists'))
+            raise GameError(self.text('error_story_exists'))
         character = self._load_character(character_name)
         # The next new story starts with the same one
         self.config.set('character.name', character.name)
@@ -155,12 +155,12 @@ class Game:
         story = self._load_story(name)
         new_name = new_name.strip()
         if not is_valid_name(new_name):
-            raise GameError(self._message('error_story_name'))
+            raise GameError(self.text('error_story_name'))
         path = story_file(self._stories_dir(), name)
         new_path = story_file(self._stories_dir(), new_name)
         # Windows sees "cave" and "Cave" as the same file, Linux as two stories
         if os.path.exists(new_path) and not (new_name.lower() == name.lower() and os.path.samefile(path, new_path)):
-            raise GameError(self._message('error_story_exists'))
+            raise GameError(self.text('error_story_exists'))
         os.replace(path, new_path)
         story.name = new_name
         story.save(self._stories_dir())
@@ -181,10 +181,10 @@ class Game:
             story = read_story(self._read_upload(path, 'error_import'), _file_name(path), player)
         except READ_ERRORS as e:
             logger.error(f"Failed to import {path}: {e}")
-            raise GameError(self._message('error_import'))
+            raise GameError(self.text('error_import'))
         if not _is_story(story) or story.language not in self.config.get('game_options.languages').values():
             logger.error(f"Failed to import {path}, it isn't a story")
-            raise GameError(self._message('error_import'))
+            raise GameError(self.text('error_import'))
         # Other apps' files only have the chat, the game master needs its own side of it
         if not story.messages:
             # Retry and Undo expect a reply last, an unanswered line can be typed again
@@ -203,10 +203,10 @@ class Game:
             lore = read_lore(self._read_upload(path, 'error_import_lore'))
         except READ_ERRORS as e:
             logger.error(f"Failed to import world notes from {path}: {e}")
-            raise GameError(self._message('error_import_lore'))
+            raise GameError(self.text('error_import_lore'))
         if not lore:
             logger.error(f"Failed to import world notes from {path}, it has none")
-            raise GameError(self._message('error_import_lore'))
+            raise GameError(self.text('error_import_lore'))
         added = []
         for entry in lore:
             if entry not in story.lore and entry not in added:
@@ -224,7 +224,7 @@ class Game:
             card = read_card(data)
         except READ_ERRORS as e:
             logger.error(f"Failed to import a character from {path}: {e}")
-            raise GameError(self._message('error_import_character'))
+            raise GameError(self.text('error_import_character'))
         name = self._free_name(self._characters_dir(), card['name'], path)
         backstory = '\n\n'.join(fill_names(part, name, 'you') for part in (card['description'], card['personality']) if part.strip())
         Character(name, backstory).save(self._characters_dir())
@@ -284,7 +284,7 @@ class Game:
             except TRANSLATION_ERRORS as e:
                 # Half a translation would leave the story mixed, so keep it as it was
                 logger.error(f"Failed to translate story {name}: {e}")
-                raise GameError(self._message('error_translation'))
+                raise GameError(self.text('error_translation'))
             story.language = language_code
             if story.chat:
                 backup = self._back_up_story(name)
@@ -301,7 +301,7 @@ class Game:
             return back_up_story(self._stories_dir(), self.config.get('application_paths.trash_dir'), name)
         except OSError as e:
             logger.error(f"Failed to back up story {name}: {e}")
-            raise GameError(self._message('error_translation'))
+            raise GameError(self.text('error_translation'))
 
     def act(self, text: str) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
@@ -320,7 +320,7 @@ class Game:
     def retry(self) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
         if len(story.messages) < 2:
-            raise GameError(self._message('error_too_far_back'))
+            raise GameError(self.text('error_too_far_back'))
         # The same request again, without the reply it got
         yield from self._reply(story.chat[:-1], story.messages[:-2], story.messages[-2]['content'])
 
@@ -328,7 +328,7 @@ class Game:
         story = self._current_story()
         # Older turns are folded into the memory and can't be taken back out
         if len(story.messages) < 2:
-            raise GameError(self._message('error_too_far_back'))
+            raise GameError(self.text('error_too_far_back'))
         acted = len(story.chat) > 1 and story.chat[-2]['role'] == 'user'
         action = story.chat[-2]['content'] if acted else ''
         story.chat = story.chat[:-2] if acted else story.chat[:-1]
@@ -385,7 +385,7 @@ class Game:
     def save_character(self, name: str, backstory: str, picture: Optional[str]) -> None:
         name = name.strip()
         if not is_valid_name(name):
-            raise GameError(self._message('error_character_name'))
+            raise GameError(self.text('error_character_name'))
         # The picture first, so a broken one doesn't leave a half-saved character
         os.makedirs(self._characters_dir(), exist_ok=True)
         if picture:
@@ -393,7 +393,7 @@ class Game:
                 save_picture(self._characters_dir(), name, picture)
             except PICTURE_ERRORS as e:
                 logger.error(f"Failed to save the picture of {name}: {e}")
-                raise GameError(self._message('error_picture'))
+                raise GameError(self.text('error_picture'))
         else:
             remove_picture(self._characters_dir(), name)
         Character(name, backstory).save(self._characters_dir())
@@ -413,7 +413,7 @@ class Game:
     def save_ai_settings(self, provider: str, base_url: str, api_key: str, model: str, system_prompt: str) -> None:
         # The openai client won't even start without a key
         if provider != OLLAMA and not api_key.strip() and not self.has_key(provider):
-            raise GameError(self._message('error_api_key'))
+            raise GameError(self.text('error_api_key'))
         # Only what changed, so later defaults for the rest still reach the player
         changes = {
             'ai_settings.provider': provider,
@@ -456,21 +456,21 @@ class Game:
                 yield reply
         except (openai.AuthenticationError, openai.PermissionDeniedError) as e:
             logger.error(f"Failed to get a reply, the key wasn't accepted: {e}")
-            raise GameError(self._message('error_api_key'))
+            raise GameError(self.text('error_api_key'))
         except openai.RateLimitError as e:
             logger.error(f"Failed to get a reply, the free limit is used up: {e}")
-            raise GameError(self._message('error_rate_limit'))
+            raise GameError(self.text('error_rate_limit'))
         except (openai.APIError, ValueError) as e:
             # ValueError when a line of the reply comes garbled and isn't JSON
             logger.error(f"Failed to get a reply from the AI: {e}")
-            raise GameError(self._message('error_ai_generation'))
+            raise GameError(self.text('error_ai_generation'))
         except requests.RequestException as e:
             logger.error(f"Failed to get a reply from Ollama: {e}")
-            raise GameError(self._message('error_ollama'))
+            raise GameError(self.text('error_ollama'))
         if not reply.strip():
             # Gemini answers with nothing when its safety filter blocks a scene
             logger.error('Failed to get a reply, the AI sent back nothing')
-            raise GameError(self._message('error_ai_generation'))
+            raise GameError(self.text('error_ai_generation'))
 
     def _fold_old_messages(self) -> None:
         story = self._current_story()
@@ -567,18 +567,18 @@ class Game:
 
     def _load_story(self, name: str) -> Story:
         if not name or not is_valid_name(name):
-            raise GameError(self._message('error_story_not_found'))
+            raise GameError(self.text('error_story_not_found'))
         try:
             return Story.load(self._stories_dir(), name)
         except FileNotFoundError:
-            raise GameError(self._message('error_story_not_found'))
+            raise GameError(self.text('error_story_not_found'))
         except (ValueError, TypeError) as e:
             logger.error(f"Failed to read story {name}: {e}")
-            raise GameError(self._message('error_story_broken'))
+            raise GameError(self.text('error_story_broken'))
 
     def _read_upload(self, path: str, message: str) -> bytes:
         if os.path.getsize(path) > MAX_IMPORT_BYTES:
-            raise GameError(self._message(message))
+            raise GameError(self.text(message))
         with open(path, 'rb') as f:
             return f.read()
 
@@ -600,12 +600,12 @@ class Game:
 
     def _load_character(self, name: Optional[str]) -> Character:
         if not name or not character_exists(self._characters_dir(), name):
-            raise GameError(self._message('error_character_not_found'))
+            raise GameError(self.text('error_character_not_found'))
         try:
             return Character.load(self._characters_dir(), name)
         except (ValueError, TypeError) as e:
             logger.error(f"Failed to read character {name}: {e}")
-            raise GameError(self._message('error_character_not_found'))
+            raise GameError(self.text('error_character_not_found'))
 
     def _old_story_character(self) -> Dict[str, str]:
         # A save from before characters were kept with the story gets the one picked now
@@ -616,7 +616,7 @@ class Game:
 
     def _current_story(self) -> Story:
         if self.story is None:
-            raise GameError(self._message('error_no_story'))
+            raise GameError(self.text('error_no_story'))
         return self.story
 
     def _language_code(self, language: str) -> str:
@@ -630,9 +630,6 @@ class Game:
 
     def _provider_setting(self, provider: str, key: str) -> Any:
         return self.config.get(f'ai_settings.providers.{provider}.{key}')
-
-    def _message(self, key: str) -> str:
-        return self.text(key)
 
 
 def _is_story(story: Story) -> bool:
