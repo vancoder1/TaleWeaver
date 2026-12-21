@@ -38,8 +38,8 @@ CARD_FILES = ['.png', '.json', '.charx']
 IDEAS = 6
 # Story names can have underscores, which Markdown would turn into italics
 MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
-# Straight, curly, German and French quotes, only shown in bold, never saved like that
-DIALOGUE = r'"[^"\n]+"|“[^”\n]+”|„[^“\n]+“|«[^»\n]+»'
+# Straight, curly, German, French and Japanese quotes, only shown in bold, never saved like that
+DIALOGUE = r'"[^"\n]+"|“[^”\n]+”|„[^“\n]+“|«[^»\n]+»|「[^」\n]+」|『[^』\n]+』'
 
 
 def _show_errors(callback: Callable) -> Callable:
@@ -87,11 +87,12 @@ def _with_setting(game: Game, chat: List[Any]) -> List[Any]:
 def _bold_dialogue(message: Dict[str, Any]) -> Dict[str, Any]:
     if message['role'] != 'assistant':
         return message
-    return {**message, 'content': re.sub(f'({DIALOGUE})', r'**\1**', message['content'])}
+    # A tag, as Markdown's ** isn't bold next to a letter, like in Chinese and Korean
+    return {**message, 'content': re.sub(f'({DIALOGUE})', r'<strong>\1</strong>', message['content'])}
 
 
 def _unbold_dialogue(text: str) -> str:
-    return re.sub(rf'\*\*({DIALOGUE})\*\*', r'\1', text)
+    return re.sub(f'<strong>({DIALOGUE})</strong>', r'\1', text)
 
 
 def _memory_texts(game: Game) -> Tuple[str, str, str]:
@@ -341,8 +342,10 @@ def build_ui(game: Game) -> gr.Blocks:
         def edit(data: gr.EditData) -> Any:
             if data.index == 0:
                 game.edit_setting(data.value)
-            else:
+            elif game.story.chat[data.index - 1]['role'] == 'assistant':
                 game.edit(data.index - 1, _unbold_dialogue(data.value))
+            else:
+                game.edit(data.index - 1, data.value)
             return _with_setting(game, game.story.chat)
 
         def busy() -> Any:
