@@ -56,7 +56,7 @@ class Story:
 
 
 def lore_entry(keys: List[str], text: str) -> Dict[str, Any]:
-    return {'keys': [key.strip() for key in keys if key.strip()], 'text': text.strip()}
+    return {'keys': [_clean(key) for key in keys if key.strip()], 'text': _clean(text)}
 
 
 def is_valid_name(name: str) -> bool:
@@ -101,3 +101,8 @@ def trash_story(stories_dir: str, trash_dir: str, name: str) -> None:
 
 def _story_path(stories_dir: str, name: str) -> str:
     return os.path.join(stories_dir, f"{name}.json")
+
+
+def _clean(text: str) -> str:
+    # A broken character from another app can't be sent to the AI, it becomes a ?
+    return text.encode('utf-8', 'replace').decode('utf-8').strip()

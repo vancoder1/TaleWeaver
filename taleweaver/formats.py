@@ -21,7 +21,7 @@ PLAYER_MACRO = re.compile(r'\{\{user\}\}|<user>', re.IGNORECASE)
 CARD_CHARACTER_MACRO = re.compile(r'\{\{char\}\}|<bot>', re.IGNORECASE)
 COMMENT_MACRO = re.compile(r'\{\{//.*?\}\}', re.DOTALL)
 # What a broken or wrong file can raise on the way, all of it means "can't read this"
-READ_ERRORS = (ValueError, TypeError, KeyError, IndexError, zlib.error, zipfile.BadZipFile, struct.error)
+READ_ERRORS = (ValueError, TypeError, KeyError, IndexError, RuntimeError, zlib.error, zipfile.BadZipFile, struct.error)
 
 
 def read_story(data: bytes, file_name: str, player_name: str) -> Story:
@@ -100,14 +100,19 @@ def write_card(png: bytes, card: Dict[str, Any]) -> bytes:
 def read_png_texts(data: bytes) -> Dict[str, bytes]:
     texts = {}
     for kind, body, _ in _png_chunks(data):
-        if kind in (b'tEXt', b'zTXt', b'iTXt'):
-            key, text = _png_text(kind, body)
-            texts.setdefault(key, text)
+        if kind not in (b'tEXt', b'zTXt', b'iTXt'):
+            continue
+        key = _text_key(body)
+        # Only the chunks a card uses, a picture can hide gigabytes in the others
+        if key in CARD_CHUNKS + (NOVELAI_CHUNK,) and key not in texts:
+            texts[key] = _png_text(kind, body)
     return texts
 
 
 def fill_names(text: str, character_name: str, player_name: str) -> str:
-    text = COMMENT_MACRO.sub('', text)
+    # Only up to the last }}, each unclosed {{// would search to the end again
+    head, close, tail = text.rpartition('}}')
+    text = COMMENT_MACRO.sub('', head + close) + tail
     text = CARD_CHARACTER_MACRO.sub(lambda _: character_name, text)
     return PLAYER_MACRO.sub(lambda _: player_name, text).strip()
 
@@ -128,8 +133,8 @@ def _png_chunk(kind: bytes, body: bytes) -> bytes:
     return struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
 
 
-def _png_text(kind: bytes, body: bytes) -> Tuple[str, bytes]:
-    key, _, text = body.partition(b'\0')
+def _png_text(kind: bytes, body: bytes) -> bytes:
+    _, _, text = body.partition(b'\0')
     if kind == b'zTXt':
         text = _inflate(text[1:])
     elif kind == b'iTXt':
@@ -139,7 +144,7 @@ def _png_text(kind: bytes, body: bytes) -> Tuple[str, bytes]:
         _, _, text = text.partition(b'\0')
         if compressed:
             text = _inflate(text)
-    return key.decode('latin-1').lower(), text
+    return text
 
 
 def _text_key(body: bytes) -> str:
@@ -193,7 +198,8 @@ def _card_story(card: Dict[str, Any], player_name: str) -> Story:
     setting = '\n\n'.join(fill_names(part, name, player_name) for part in parts if part.strip())
     opening = fill_names(card['first_mes'], name, player_name)
     lore = [lore_entry(entry['keys'], fill_names(entry['text'], name, player_name)) for entry in card['lore']]
-    return Story(name, setting, 'en', lore=lore, chat=_opening(opening))
+    # A note that was only a comment is empty now
+    return Story(name, setting, 'en', lore=[note for note in lore if note['text']], chat=_opening(opening))
 
 
 def _is_chat_line(line: str) -> bool:
@@ -267,10 +273,10 @@ def _lore_entries(entries: Any) -> List[Dict[str, Any]]:
         if not text.strip() or _is_disabled(entry):
             continue
         always = entry.get('constant') is True or entry.get('forceActivation') is True
-        keys = [] if always else _keys(entry.get('keys', entry.get('key')))
-        # Without words or "always", other apps never send it either
-        if always or keys:
-            lore.append(lore_entry(keys, text))
+        note = lore_entry([] if always else _keys(entry.get('keys', entry.get('key'))), text)
+        # No words and not "always", other apps never send it either
+        if always or note['keys']:
+            lore.append(note)
     return lore
 
 

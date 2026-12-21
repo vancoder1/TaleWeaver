@@ -12,7 +12,7 @@ import requests
 from deep_translator import GoogleTranslator
 from deep_translator.exceptions import NotValidLength, RequestError, TooManyRequests, TranslationNotFound
 
-from taleweaver.character import Character, character_exists, delete_character, list_characters, picture_path, remove_picture, save_picture
+from taleweaver.character import PICTURE_ERRORS, Character, character_exists, delete_character, list_characters, picture_path, remove_picture, save_picture
 from taleweaver.config import Config
 from taleweaver.formats import PNG_SIGNATURE, READ_ERRORS, character_card, fill_names, read_card, read_lore, read_story, write_card
 from taleweaver.memory import LORE_MESSAGES, fold, merge_chapters, prune_facts, story_memory, world_notes
@@ -174,6 +174,9 @@ class Game:
             raise GameError(self._message('error_import'))
         # Other apps' files only have the chat, the game master needs its own side of it
         if not story.messages:
+            # Retry and Undo expect a reply last, an unanswered line can be typed again
+            while story.chat and story.chat[-1]['role'] == 'user':
+                story.chat.pop()
             story.messages = self._messages_from_chat(story.chat)
         # Never over a saved story, an import only ever adds one
         story.name = self._free_name(self._stories_dir(), story.name, path)
@@ -215,7 +218,7 @@ class Game:
         if data.startswith(PNG_SIGNATURE):
             try:
                 save_picture(self._characters_dir(), name, path)
-            except (OSError, ValueError) as e:
+            except PICTURE_ERRORS as e:
                 # The character itself is fine without its picture
                 logger.error(f"Failed to save the picture of {name}: {e}")
         self.config.set('character.name', name)
@@ -363,7 +366,7 @@ class Game:
         if picture:
             try:
                 save_picture(self._characters_dir(), name, picture)
-            except (OSError, ValueError) as e:
+            except PICTURE_ERRORS as e:
                 logger.error(f"Failed to save the picture of {name}: {e}")
                 raise GameError(self._message('error_picture'))
         else:
