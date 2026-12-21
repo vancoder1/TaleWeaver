@@ -32,10 +32,12 @@ TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, Translation
                       UnicodeError)
 # Google's address takes about 9 KB, a byte is at most 3 characters in it
 TRANSLATION_PIECE_BYTES = 2700
-# About 130 KB, more is a whole book that would take minutes of requests
+# 65 to 135 KB, more is a whole book that would take minutes of requests
 MAX_TRANSLATION_PIECES = 50
-# A paragraph, else a sentence, else a word, never mid-sentence if it can
-PIECE_ENDS = (('\n',), ('. ', '! ', '? ', '… ', '。', '！', '？'), (' ',))
+# A paragraph, else a sentence with the quotes that close it, else a word
+PIECE_ENDS = [re.compile(r'\n'), re.compile(r'[.!?…]["”’*_)\]]*\s|[。！？][」』”）]*'), re.compile(r'\s')]
+# Chinese and Japanese sentences have no space between them, the rest do
+NO_SPACE_LANGUAGES = ('zh-CN', 'ja')
 # A real save is well under a megabyte, this only keeps out the wrong file
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
 # A whole imported book in one message would go to the game master every turn
@@ -524,7 +526,13 @@ class Game:
     def _translate_or_raise(self, text: str, source: str, target: str) -> str:
         if source == target:
             return text
-        return ''.join(self._translate_piece(piece, source, target) for piece in _pieces(text))
+        translated = ''
+        for piece in _pieces(text):
+            # A cut after 。 leaves no space, but an English translation needs one
+            if translated and not translated[-1].isspace() and target not in NO_SPACE_LANGUAGES:
+                translated += ' '
+            translated += self._translate_piece(piece, source, target)
+        return translated
 
     def _translate_piece(self, piece: str, source: str, target: str) -> str:
         words = piece.strip()
@@ -655,17 +663,17 @@ def _pieces(text: str) -> List[str]:
         pieces.append(piece)
         start += len(piece)
         if len(pieces) > MAX_TRANSLATION_PIECES:
-            raise NotValidLength(text[:50], 0, MAX_TRANSLATION_PIECES * TRANSLATION_PIECE_BYTES)
+            raise NotValidLength(f"{len(text)} characters", 0, MAX_TRANSLATION_PIECES * TRANSLATION_PIECE_BYTES // 2)
     return pieces
 
 
 def _cut(piece: str) -> int:
     # Only in the second half, so the pieces stay big
     half = len(piece) // 2
-    for ends in PIECE_ENDS:
-        found = [piece.rfind(end, half) + len(end) for end in ends if piece.find(end, half) != -1]
+    for end in PIECE_ENDS:
+        found = [match.end() for match in end.finditer(piece, half)]
         if found:
-            return max(found)
+            return found[-1]
     # Chinese and Japanese without a sentence end in sight
     return len(piece)
 
