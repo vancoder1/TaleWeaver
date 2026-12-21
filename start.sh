@@ -43,10 +43,10 @@ if command -v ollama >/dev/null 2>&1; then
         echo "Failed to read the offline model from config/config.json."
     elif ! ollama show "$OLLAMA_MODEL" >/dev/null 2>&1; then
         echo "Downloading the offline model $OLLAMA_MODEL, this can take a while"
-        ollama pull "$OLLAMA_MODEL" || echo "Failed to download $OLLAMA_MODEL. Make sure Ollama is running, or pick an online provider in Game master."
+        ollama pull "$OLLAMA_MODEL" || echo "Failed to download $OLLAMA_MODEL. Make sure Ollama is running, or pick an online provider in the settings."
     fi
 else
-    echo "Ollama is not installed. Get it from https://ollama.com to play offline, or pick an online provider in Game master."
+    echo "Ollama is not installed. Get it from https://ollama.com to play offline, or pick an online provider in the settings."
 fi
 
 # Run TaleWeaver

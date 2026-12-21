@@ -48,7 +48,7 @@ if errorlevel 1 (
 :: Download the offline model if Ollama is installed
 where ollama >nul 2>nul
 if errorlevel 1 (
-    echo Ollama is not installed. Get it from https://ollama.com to play offline, or pick an online provider in Game master.
+    echo Ollama is not installed. Get it from https://ollama.com to play offline, or pick an online provider in the settings.
     goto run
 )
 for /f "delims=" %%m in ('.venv\Scripts\python.exe -c "from taleweaver.config import Config; print(Config().get('ai_settings.providers.Ollama.model'))"') do set OLLAMA_MODEL=%%m
@@ -61,7 +61,7 @@ if not errorlevel 1 goto run
 echo Downloading the offline model %OLLAMA_MODEL%, this can take a while
 ollama pull %OLLAMA_MODEL%
 if errorlevel 1 (
-    echo Failed to download %OLLAMA_MODEL%. Make sure Ollama is running, or pick an online provider in Game master.
+    echo Failed to download %OLLAMA_MODEL%. Make sure Ollama is running, or pick an online provider in the settings.
 )
 
 :run

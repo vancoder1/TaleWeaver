@@ -68,18 +68,18 @@ def _is_kept(path: str) -> bool:
 
 def _release_files(archive: zipfile.ZipFile) -> List[Tuple[zipfile.ZipInfo, str]]:
     safe = []
-    for m in archive.infolist():
-        if m.is_dir():
+    for member in archive.infolist():
+        if member.is_dir():
             continue
-        if _is_safe(m.filename):
-            safe.append(m)
+        if _is_safe(member.filename):
+            safe.append(member)
         else:
-            print(f"Skipping {m.filename}, it points outside the TaleWeaver folder.")
+            print(f"Skipping {member.filename}, it points outside the TaleWeaver folder.")
     # The zip has one folder with everything inside, its name changes with the release
-    tops = {m.filename.split('/')[0] for m in safe}
+    tops = {member.filename.split('/')[0] for member in safe}
     if len(tops) != 1:
         raise UpdateError('The download does not look like TaleWeaver.')
-    return [(m, m.filename.split('/', 1)[1]) for m in safe if '/' in m.filename]
+    return [(member, member.filename.split('/', 1)[1]) for member in safe if '/' in member.filename]
 
 
 def _copy_release(zip_path: str, target: str) -> int:
