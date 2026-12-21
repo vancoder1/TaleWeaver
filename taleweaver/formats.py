@@ -270,10 +270,10 @@ def _lore_entries(entries: Any) -> List[Dict[str, Any]]:
         if not text.strip() or _is_disabled(entry):
             continue
         always = entry.get('constant') is True or entry.get('forceActivation') is True
-        keys = [] if always else _keys(entry.get('keys', entry.get('key')))
-        # Without words or "always", other apps never send it either
-        if always or keys:
-            lore.append(lore_entry(keys, text))
+        note = lore_entry([] if always else _keys(entry.get('keys', entry.get('key'))), text)
+        # Without words or "always", other apps never send it either, blank words count as none
+        if always or note['keys']:
+            lore.append(note)
     return lore
 
 
