@@ -49,6 +49,13 @@ class Game:
         # From the defaults, settings.json only has the providers the player changed
         return list(self.config.defaults['ai_settings']['providers'])
 
+    def models(self, provider: str) -> List[str]:
+        return list(self._provider_setting(provider, 'models'))
+
+    def model_description(self, provider: str, model: str) -> str:
+        # A model typed in by the player has none
+        return self._provider_setting(provider, 'models').get(model, '')
+
     def provider_settings(self, provider: str) -> Tuple[str, str, str]:
         return (self._provider_setting(provider, 'base_url'), self._provider_setting(provider, 'api_key'),
                 self._provider_setting(provider, 'model'))
