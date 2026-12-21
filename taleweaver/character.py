@@ -49,7 +49,7 @@ def picture_path(characters_dir: str, name: str) -> Optional[str]:
 
 def save_picture(characters_dir: str, name: str, image_path: str) -> None:
     with Image.open(image_path) as image:
-        # Pillow only warns up to twice its limit, but loading it would take hundreds of MB
+        # Pillow only warns up to twice its limit, but that's still hundreds of MB
         if image.width * image.height > Image.MAX_IMAGE_PIXELS:
             raise ValueError('The picture is too big')
         # A CMYK photo can't be saved as PNG as it is

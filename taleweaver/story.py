@@ -104,5 +104,5 @@ def _story_path(stories_dir: str, name: str) -> str:
 
 
 def _clean(text: str) -> str:
-    # A broken character from another app's file can't be sent to the AI, it becomes a ?
+    # A broken character from another app can't be sent to the AI, it becomes a ?
     return text.encode('utf-8', 'replace').decode('utf-8').strip()

@@ -100,17 +100,19 @@ def write_card(png: bytes, card: Dict[str, Any]) -> bytes:
 def read_png_texts(data: bytes) -> Dict[str, bytes]:
     texts = {}
     for kind, body, _ in _png_chunks(data):
+        if kind not in (b'tEXt', b'zTXt', b'iTXt'):
+            continue
         key = _text_key(body)
-        # Only the first of the chunks a card uses, a picture can hide gigabytes in the rest
-        if kind in (b'tEXt', b'zTXt', b'iTXt') and key in CARD_CHUNKS + (NOVELAI_CHUNK,) and key not in texts:
-            texts[key] = _png_text(kind, body)[1]
+        # Only the chunks a card uses, a picture can hide gigabytes in the others
+        if key in CARD_CHUNKS + (NOVELAI_CHUNK,) and key not in texts:
+            texts[key] = _png_text(kind, body)
     return texts
 
 
 def fill_names(text: str, character_name: str, player_name: str) -> str:
     # Only up to the last }}, each unclosed {{// would search to the end again
-    end = text.rfind('}}') + 2
-    text = COMMENT_MACRO.sub('', text[:end]) + text[end:]
+    head, close, tail = text.rpartition('}}')
+    text = COMMENT_MACRO.sub('', head + close) + tail
     text = CARD_CHARACTER_MACRO.sub(lambda _: character_name, text)
     return PLAYER_MACRO.sub(lambda _: player_name, text).strip()
 
@@ -131,8 +133,8 @@ def _png_chunk(kind: bytes, body: bytes) -> bytes:
     return struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
 
 
-def _png_text(kind: bytes, body: bytes) -> Tuple[str, bytes]:
-    key, _, text = body.partition(b'\0')
+def _png_text(kind: bytes, body: bytes) -> bytes:
+    _, _, text = body.partition(b'\0')
     if kind == b'zTXt':
         text = _inflate(text[1:])
     elif kind == b'iTXt':
@@ -142,7 +144,7 @@ def _png_text(kind: bytes, body: bytes) -> Tuple[str, bytes]:
         _, _, text = text.partition(b'\0')
         if compressed:
             text = _inflate(text)
-    return key.decode('latin-1').lower(), text
+    return text
 
 
 def _text_key(body: bytes) -> str:
@@ -272,7 +274,7 @@ def _lore_entries(entries: Any) -> List[Dict[str, Any]]:
             continue
         always = entry.get('constant') is True or entry.get('forceActivation') is True
         note = lore_entry([] if always else _keys(entry.get('keys', entry.get('key'))), text)
-        # Without words or "always", other apps never send it either, blank words count as none
+        # No words and not "always", other apps never send it either
         if always or note['keys']:
             lore.append(note)
     return lore

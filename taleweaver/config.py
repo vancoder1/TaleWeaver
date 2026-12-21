@@ -43,7 +43,7 @@ class Config:
 
 
 def write_json(path: str, data: Dict[str, Any]) -> None:
-    # A broken character from an imported file becomes a ? instead of failing every save
+    # A broken character from an imported file becomes a ?, or every save would fail
     with open(f"{path}.tmp", 'w', encoding='utf-8', errors='replace') as f:
         json.dump(data, f, indent=4, ensure_ascii=False)
         # On disk before the swap, or a power cut can leave the new file empty
