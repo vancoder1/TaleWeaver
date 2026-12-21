@@ -143,10 +143,12 @@ class Game:
         new_name = new_name.strip()
         if not is_valid_name(new_name):
             raise GameError(self._message('error_story_name'))
-        # Windows sees "cave" and "Cave" as the same file, so only the case can change
-        if story_exists(self._stories_dir(), new_name) and new_name.lower() != name.lower():
+        path = story_file(self._stories_dir(), name)
+        new_path = story_file(self._stories_dir(), new_name)
+        # Windows sees "cave" and "Cave" as the same file, Linux as two stories
+        if os.path.exists(new_path) and not os.path.samefile(path, new_path):
             raise GameError(self._message('error_story_exists'))
-        os.replace(story_file(self._stories_dir(), name), story_file(self._stories_dir(), new_name))
+        os.replace(path, new_path)
         story.name = new_name
         story.save(self._stories_dir())
         if self.story and self.story.name == name:
