@@ -24,8 +24,11 @@ class Story:
 
     def save(self, stories_dir: str) -> None:
         os.makedirs(stories_dir, exist_ok=True)
-        with open(_story_path(stories_dir, self.name), 'w', encoding='utf-8') as f:
+        path = _story_path(stories_dir, self.name)
+        # Write next to it and swap, so the Library never reads a half-written save
+        with open(f"{path}.tmp", 'w', encoding='utf-8') as f:
             json.dump(asdict(self), f, indent=4, ensure_ascii=False)
+        os.replace(f"{path}.tmp", path)
 
     @classmethod
     def load(cls, stories_dir: str, name: str) -> 'Story':
@@ -79,8 +82,7 @@ def free_name(stories_dir: str, name: str) -> str:
 
 def trash_story(stories_dir: str, trash_dir: str, name: str) -> None:
     os.makedirs(trash_dir, exist_ok=True)
-    # An older story of the same name in the trash goes for good
-    os.replace(_story_path(stories_dir, name), os.path.join(trash_dir, f"{name}.json"))
+    os.replace(_story_path(stories_dir, name), _story_path(trash_dir, free_name(trash_dir, name)))
 
 
 def _story_path(stories_dir: str, name: str) -> str:
