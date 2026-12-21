@@ -111,16 +111,17 @@ def transcript(messages: List[Dict[str, str]]) -> str:
 
 
 def read_json(text: Optional[str]) -> Optional[Dict[str, Any]]:
-    # Models like to wrap it in ```json or a sentence, so take the outermost braces
+    # Models wrap it in ```json, a sentence or a <think> block, so try from every brace
     text = text or ''
-    start, end = text.find('{'), text.rfind('}')
-    if start == -1 or end < start:
-        return None
-    try:
-        answer = json.loads(text[start:end + 1])
-    except json.JSONDecodeError:
-        return None
-    return answer if isinstance(answer, dict) else None
+    # Not strict, small models leave real line breaks inside the strings
+    decoder = json.JSONDecoder(strict=False)
+    start = text.find('{')
+    while start != -1:
+        try:
+            return decoder.raw_decode(text, start)[0]
+        except json.JSONDecodeError:
+            start = text.find('{', start + 1)
+    return None
 
 
 def _ask_json(storyteller: Union[Storyteller, OllamaStoryteller], prompt: str, request: str,
