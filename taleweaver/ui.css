@@ -142,6 +142,11 @@ button[role="tab"][aria-selected="true"] {
     margin-top: 1rem;
 }
 
+/* Gradio always shows a scrollbar on a box with more than one line, even an empty one */
+#action textarea {
+    overflow-y: auto !important;
+}
+
 /* Gradio takes the outline off inputs, which leaves no sign of focus */
 textarea:focus,
 input:focus {

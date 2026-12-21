@@ -101,7 +101,11 @@ def build_ui(game: Game) -> gr.Blocks:
                     container=False, editable='all', elem_id='story',
                 )
                 with gr.Row(equal_height=True, elem_id='actions'):
-                    action = gr.Textbox(show_label=False, placeholder='What do you do?', max_lines=1, scale=1, min_width=200, container=False, elem_id='action')
+                    # Enter sends, Shift+Enter starts a new line, the box grows up to max_lines
+                    action = gr.Textbox(
+                        show_label=False, placeholder='What do you do?', lines=1, max_lines=6, scale=1, min_width=200,
+                        container=False, elem_id='action',
+                    )
                     act_button = gr.Button('Act', variant='primary', scale=0, min_width=80)
                     # In Act's place, so a click that comes as the reply ends doesn't hit Continue
                     stop_button = gr.Button('Stop', scale=0, min_width=80, visible=False)
