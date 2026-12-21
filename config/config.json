@@ -16,7 +16,8 @@
                     "top_p": 0.8,
                     "top_k": 20,
                     "presence_penalty": 1.5
-                }
+                },
+                "reply_tokens": 400
             },
             "Google AI Studio": {
                 "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",

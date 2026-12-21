@@ -1,3 +1,4 @@
+import re
 import threading
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 
@@ -18,6 +19,8 @@ OLLAMA = 'Ollama'
 # deep-translator has no timeout of its own and can hang on a bad connection
 TRANSLATION_TIMEOUT = 20
 TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError)
+# Up to the last full sentence, with the quotes or bold that close it, a dash is a cliffhanger
+FULL_SENTENCES = re.compile(r'.*[.!?…—]["”’*)]*', re.DOTALL)
 
 
 class GameError(Exception):
@@ -34,7 +37,8 @@ class Game:
         provider = self.config.get('ai_settings.provider')
         base_url, api_key, model = self.provider_settings(provider)
         if provider == OLLAMA:
-            return OllamaStoryteller(base_url, model, self._provider_setting(provider, 'options'))
+            options = self._provider_setting(provider, 'options')
+            return OllamaStoryteller(base_url, model, options, self._provider_setting(provider, 'reply_tokens'))
         return Storyteller(base_url, api_key, model)
 
     def providers(self) -> List[str]:
@@ -167,6 +171,7 @@ class Game:
         for reply in self._tell(messages):
             # Other languages wait for the translation, but still yield so Stop can cut in
             yield chat + [{'role': 'assistant', 'content': reply}] if story.language == 'en' else chat
+        reply = _trim_unfinished(reply)
         # Only now, so a failed or stopped reply leaves the story as it was
         story.messages = messages + [{'role': 'assistant', 'content': reply}]
         story.chat = chat + [{'role': 'assistant', 'content': self._translate(reply, 'en', story.language)}]
@@ -296,6 +301,12 @@ class Game:
 
     def _message(self, key: str) -> str:
         return self.config.get(f'user_messages.{key}')
+
+
+def _trim_unfinished(reply: str) -> str:
+    # A reply cut off by the length cap ends halfway through a sentence
+    full = FULL_SENTENCES.match(reply.rstrip())
+    return full.group(0) if full else reply
 
 
 def _call_with_timeout(function: Callable[[], Any], timeout: float) -> Any:

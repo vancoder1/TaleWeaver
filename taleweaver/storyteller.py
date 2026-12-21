@@ -40,10 +40,11 @@ class Storyteller:
 
 
 class OllamaStoryteller:
-    def __init__(self, base_url: str, model: str, options: Dict[str, Any]):
+    def __init__(self, base_url: str, model: str, options: Dict[str, Any], reply_tokens: int):
         self.base_url = base_url.rstrip('/')
         self.model = model
         self.options = options
+        self.reply_tokens = reply_tokens
 
     def tell(self, system_prompt: str, messages: List[Dict[str, str]], schema: Optional[Dict[str, Any]] = None) -> str:
         body = self._request_body(system_prompt, messages, False)
@@ -55,6 +56,8 @@ class OllamaStoryteller:
 
     def stream(self, system_prompt: str, messages: List[Dict[str, str]]) -> Iterator[str]:
         body = self._request_body(system_prompt, messages, True)
+        # Only the story replies, the memory's JSON would get cut off
+        body['options'] = {**self.options, 'num_predict': self.reply_tokens}
         # Closing it on Stop hangs up, and Ollama stops the model when it sees that
         with requests.post(f"{self.base_url}/api/chat", timeout=OLLAMA_TIMEOUT, json=body, stream=True) as response:
             response.raise_for_status()
