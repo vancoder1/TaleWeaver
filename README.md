@@ -46,7 +46,7 @@ You don't need Python, Git or anything else. The start script installs what is m
 
 2. **Run the start script** from the TaleWeaver folder:
     - **Windows**: double-click `start_windows.bat`. If SmartScreen stops it, press **More info** > **Run anyway**.
-    - **macOS**: right-click `start_macos.command` > **Open** the first time, as Gatekeeper blocks files from the internet. Or run `xattr -d com.apple.quarantine start_macos.command` once in Terminal.
+    - **macOS**: right-click `start_macos.command` > **Open** the first time, as Gatekeeper blocks files from the internet. Or run `xattr -dr com.apple.quarantine .` once in Terminal from the TaleWeaver folder, so the update script opens too.
     - **Linux**: run `bash start.sh`.
 
 3. **Wait for the first start to finish**. It installs [uv](https://docs.astral.sh/uv/), Python 3.13 and the requirements, and downloads the offline model if Ollama is installed. Next starts take a few seconds.
