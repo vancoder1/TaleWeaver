@@ -11,7 +11,7 @@ OLLAMA_TIMEOUT = 600
 class Storyteller:
     def __init__(self, base_url: str, api_key: str, model: str, extra_body: Dict[str, Any]):
         self.model = model
-        # Settings only that provider knows, like turning the model's thinking off
+        # Settings only that model knows, Google's sit in an extra_body of their own inside this one
         self.extra_body = extra_body
         self.client = self._initialize_client(base_url, api_key)
 

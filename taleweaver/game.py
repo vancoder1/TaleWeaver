@@ -41,7 +41,9 @@ class Game:
         if provider == OLLAMA:
             options = self._provider_setting(provider, 'options')
             return OllamaStoryteller(base_url, model, options, self._provider_setting(provider, 'reply_tokens'))
-        return Storyteller(base_url, api_key, model, self._provider_setting(provider, 'extra_body'))
+        # Each model family turns its thinking off its own way, a model typed in Settings gets nothing
+        extra_body = self._provider_setting(provider, 'extra_body').get(model, {})
+        return Storyteller(base_url, api_key, model, extra_body)
 
     def providers(self) -> List[str]:
         # From the defaults, settings.json only has the providers the player changed
