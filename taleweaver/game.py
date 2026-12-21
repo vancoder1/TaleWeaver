@@ -1,7 +1,6 @@
 import threading
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 
-import httpx
 import openai
 import requests
 from deep_translator import GoogleTranslator
@@ -146,8 +145,8 @@ class Game:
         except openai.RateLimitError as e:
             logger.error(f"Failed to get a reply, the free limit is used up: {e}")
             raise GameError(self._message('error_rate_limit'))
-        except (openai.APIError, httpx.HTTPError) as e:
-            # httpx when the connection drops halfway through the reply
+        except (openai.APIError, ValueError) as e:
+            # ValueError when a line of the reply comes garbled and isn't JSON
             logger.error(f"Failed to get a reply from the AI: {e}")
             raise GameError(self._message('error_ai_generation'))
         except requests.RequestException as e:
