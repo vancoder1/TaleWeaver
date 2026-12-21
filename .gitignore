@@ -163,7 +163,7 @@ cython_debug/
 
 *.env
 
-data/chats/
+data/
 
 logs/
 # Your own settings and API key, config.json only has the defaults
