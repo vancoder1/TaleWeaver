@@ -83,6 +83,8 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 
 6. **Come back later**: pick a saved story in the **Library** and press **Load**. There you can also copy, rename, delete, download and import stories.
 
+7. **Bring stories from other apps**: **Import a story or a card** in the **Library** takes TaleWeaver saves, character cards (the PNG pictures with a character inside, JSON and CHARX, like the ones on chub.ai), SillyTavern chats (`.jsonl`), KoboldAI saves and NovelAI scenarios. A card becomes a story with that character in it, and you still play your own. **Import world notes** in **Memory** adds SillyTavern World Info, NovelAI lorebooks and AI Dungeon story cards to the story, and **Import a card** in **Characters** makes a card your character. **Download card** saves your character as a card other apps can open.
+
 ## 🛠️ Development
 
 ```
@@ -90,6 +92,8 @@ config/config.json    default settings, your changes go to config/settings.json
 taleweaver/
   __main__.py         starts logging and the web UI
   config.py           reads the defaults and your settings
+  character.py        saving and loading characters and their pictures
+  formats.py          reading character cards, lorebooks and other apps' saves
   game.py             the rules: character, story, translation
   memory.py           story facts and chapters, the long-term memory
   story.py            saving and loading a story

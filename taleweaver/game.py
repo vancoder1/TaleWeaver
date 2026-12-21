@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import shutil
@@ -13,6 +14,7 @@ from deep_translator.exceptions import NotValidLength, RequestError, TooManyRequ
 
 from taleweaver.character import Character, character_exists, delete_character, list_characters, picture_path, remove_picture, save_picture
 from taleweaver.config import Config
+from taleweaver.formats import PNG_SIGNATURE, READ_ERRORS, character_card, fill_names, read_card, read_lore, read_story, write_card
 from taleweaver.memory import LORE_MESSAGES, fold, merge_chapters, prune_facts, story_memory, world_notes
 from taleweaver.story import Story, free_name, is_valid_name, last_played, list_stories, lore_entry, story_exists, story_file, trash_story
 from taleweaver.storyteller import OllamaStoryteller, Storyteller
@@ -28,6 +30,8 @@ TRANSLATION_TIMEOUT = 20
 TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError)
 # A real save is well under a megabyte, this only keeps out the wrong file
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
+# A whole imported book in one message would go to the game master every turn
+MAX_IMPORTED_MESSAGE = 4000
 EXPORT_DIR = os.path.join(tempfile.gettempdir(), 'taleweaver')
 ROLES = ('user', 'assistant')
 # Up to the last full sentence, with the quotes or bold that close it
@@ -135,22 +139,79 @@ class Game:
         return story.name
 
     def import_story(self, path: str) -> str:
-        if os.path.getsize(path) > MAX_IMPORT_BYTES:
-            raise GameError(self._message('error_import'))
+        player = self.selected_character() or self.config.get('character.name')
         try:
-            story = Story.read(path)
-        except (ValueError, TypeError) as e:
+            story = read_story(self._read_upload(path, 'error_import'), _file_name(path), player)
+        except READ_ERRORS as e:
             logger.error(f"Failed to import {path}: {e}")
             raise GameError(self._message('error_import'))
-        if not _is_story(story):
+        if not _is_story(story) or story.language not in self.config.get('game_options.languages').values():
             logger.error(f"Failed to import {path}, it isn't a story")
             raise GameError(self._message('error_import'))
+        # Other apps' files only have the chat, the game master needs its own side of it
+        if not story.messages:
+            story.messages = self._messages_from_chat(story.chat)
         # Never over a saved story, an import only ever adds one
-        name = story.name.strip() if is_valid_name(story.name.strip()) else os.path.splitext(os.path.basename(path))[0]
-        story.name = free_name(self._stories_dir(), re.sub(r'[^\w -]', '', name) or 'Imported story')
+        story.name = self._free_name(self._stories_dir(), story.name, path)
         story.save(self._stories_dir())
         logger.info(f"Imported story {story.name}")
         return story.name
+
+    def import_lore(self, path: str) -> int:
+        story = self._current_story()
+        try:
+            lore = read_lore(self._read_upload(path, 'error_import_lore'))
+        except READ_ERRORS as e:
+            logger.error(f"Failed to import world notes from {path}: {e}")
+            raise GameError(self._message('error_import_lore'))
+        if not lore:
+            logger.error(f"Failed to import world notes from {path}, it has none")
+            raise GameError(self._message('error_import_lore'))
+        added = []
+        for entry in lore:
+            if entry not in story.lore and entry not in added:
+                added.append(entry)
+        # Added to the story's own notes, never in their place
+        story.lore = story.lore + added
+        if story.chat:
+            story.save(self._stories_dir())
+        logger.info(f"Imported {len(added)} world notes into {story.name}")
+        return len(added)
+
+    def import_character(self, path: str) -> str:
+        data = self._read_upload(path, 'error_import_character')
+        try:
+            card = read_card(data)
+        except READ_ERRORS as e:
+            logger.error(f"Failed to import a character from {path}: {e}")
+            raise GameError(self._message('error_import_character'))
+        name = self._free_name(self._characters_dir(), card['name'], path)
+        backstory = '\n\n'.join(fill_names(part, name, 'you') for part in (card['description'], card['personality']) if part.strip())
+        Character(name, backstory).save(self._characters_dir())
+        if data.startswith(PNG_SIGNATURE):
+            try:
+                save_picture(self._characters_dir(), name, path)
+            except (OSError, ValueError) as e:
+                # The character itself is fine without its picture
+                logger.error(f"Failed to save the picture of {name}: {e}")
+        self.config.set('character.name', name)
+        logger.info(f"Imported character {name}")
+        return name
+
+    def export_character(self, name: str) -> str:
+        backstory, picture = self.character(name)
+        card = character_card(name, backstory)
+        if not picture:
+            path = os.path.join(_export_dir(), f"{name}.json")
+            with open(path, 'w', encoding='utf-8') as f:
+                json.dump(card, f, indent=4, ensure_ascii=False)
+            return path
+        with open(picture, 'rb') as f:
+            png = f.read()
+        path = os.path.join(_export_dir(), f"{name}.png")
+        with open(path, 'wb') as f:
+            f.write(write_card(png, card))
+        return path
 
     def export_story(self, name: str) -> str:
         self._load_story(name)
@@ -446,6 +507,28 @@ class Game:
             logger.error(f"Failed to read story {name}: {e}")
             raise GameError(self._message('error_story_broken'))
 
+    def _read_upload(self, path: str, message: str) -> bytes:
+        if os.path.getsize(path) > MAX_IMPORT_BYTES:
+            raise GameError(self._message(message))
+        with open(path, 'rb') as f:
+            return f.read()
+
+    def _free_name(self, folder: str, name: str, path: str) -> str:
+        # Other apps take any name, here it becomes a file name
+        return free_name(folder, _clean_name(name) or _clean_name(_file_name(path)) or 'Imported')
+
+    def _messages_from_chat(self, chat: List[Dict[str, str]]) -> List[Dict[str, str]]:
+        messages = []
+        for index, message in enumerate(chat):
+            # The chat has no line where the game master was asked to go on, the messages do
+            if message['role'] == 'assistant' and (index == 0 or chat[index - 1]['role'] != 'user'):
+                messages.append({'role': 'user', 'content': START_PROMPT if index == 0 else CONTINUE_PROMPT})
+            # The end of a long one, it's what leads to the next turn
+            messages.append({'role': message['role'], 'content': message['content'][-MAX_IMPORTED_MESSAGE:]})
+        messages = messages[-self.config.get('ai_settings.recent_messages'):]
+        # Starting on a reply would leave it without the request it answers
+        return messages[1:] if messages and messages[0]['role'] == 'assistant' else messages
+
     def _load_character(self, name: Optional[str]) -> Character:
         if not name or not character_exists(self._characters_dir(), name):
             raise GameError(self._message('error_character_not_found'))
@@ -498,6 +581,14 @@ def _is_story(story: Story) -> bool:
         and all(isinstance(key, str) for key in entry['keys']) for entry in story.lore)
     return (lore_ok and all(isinstance(text, str) for text in story.facts + story.chapters)
             and all(isinstance(m, dict) and m.get('role') in ROLES and isinstance(m.get('content'), str) for m in messages))
+
+
+def _clean_name(name: str) -> str:
+    return re.sub(r'[^\w -]', '', name).strip()
+
+
+def _file_name(path: str) -> str:
+    return os.path.splitext(os.path.basename(path))[0]
 
 
 def _export_dir() -> str:

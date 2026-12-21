@@ -43,7 +43,10 @@ class Story:
     @classmethod
     def read(cls, path: str) -> 'Story':
         with open(path, 'r', encoding='utf-8') as f:
-            data = json.load(f)
+            return cls.from_dict(json.load(f))
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'Story':
         # Saves from before the story bible had one summary, it becomes the first chapter
         if 'summary' in data:
             summary = data.pop('summary')
