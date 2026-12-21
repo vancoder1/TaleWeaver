@@ -89,11 +89,6 @@ button[role="tab"][aria-selected="true"] {
     }
 }
 
-/* Retry and Undo only under the last reply, by place as their labels get translated */
-#story .message-row:last-child .message-buttons:not(:last-child) button:nth-child(-n+2) {
-    display: none;
-}
-
 #story .message-row,
 #story .message {
     background: transparent;
