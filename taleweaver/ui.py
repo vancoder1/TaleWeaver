@@ -471,7 +471,8 @@ def build_ui(game: Game) -> gr.Blocks:
         # Switching provider shows its saved address, key and model, saving picks it
         provider.change(show_provider, provider, [base_url, api_key, model])
         model.change(describe_model, [provider, model], model)
-        save_ai_button.click(save_ai_settings, [provider, base_url, api_key, model, system_prompt])
+        # After the reply, a new storyteller halfway through one would lose it
+        save_ai_button.click(save_ai_settings, [provider, base_url, api_key, model, system_prompt], concurrency_id='story')
         ui.load(lambda: game.config.get('ai_settings.provider'), None, provider)
         ui.load(lambda: gr.Dropdown(choices=game.list_stories()), None, saved_stories)
         ui.load(show_characters, [characters, play_as], [characters, play_as])
