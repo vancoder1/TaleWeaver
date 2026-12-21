@@ -141,10 +141,10 @@ def build_ui(game: Game) -> gr.Blocks:
                     action = say(gr.Textbox(
                         show_label=False, lines=1, max_lines=6, scale=1, min_width=200, container=False, elem_id='action',
                     ), placeholder='action_placeholder')
-                    act_button = say(gr.Button(variant='primary', scale=0, min_width=80), value='act')
+                    act_button = say(gr.Button(variant='primary', scale=0, min_width=130), value='act')
                     # In Act's place, so a click that comes as the reply ends doesn't hit Continue
-                    stop_button = say(gr.Button(scale=0, min_width=80, visible=False), value='stop')
-                    continue_button = say(gr.Button(scale=0, min_width=80), value='continue')
+                    stop_button = say(gr.Button(scale=0, min_width=130, visible=False), value='stop')
+                    continue_button = say(gr.Button(scale=0, min_width=130), value='continue')
                 say(gr.Markdown(elem_id='hint'), value='action_hint')
 
             with say(gr.Tab('', id='memory'), label='tab_memory') as memory_tab:
