@@ -163,10 +163,10 @@ def build_ui(game: Game) -> gr.Blocks:
             yield from _play(game, game.retry())
 
         @_show_errors
-        def undo() -> Any:
-            # The undone action goes back in the box, to fix and send again
-            action_text = game.undo()
-            return _with_setting(game, game.story.chat), action_text or gr.skip()
+        def undo(draft: str) -> Any:
+            undone = game.undo()
+            # Back in the box to fix and send again, unless a new action is typed there
+            return _with_setting(game, game.story.chat), undone if undone and not draft.strip() else gr.skip()
 
         @_show_errors
         def edit(data: gr.EditData) -> Any:
@@ -220,7 +220,7 @@ def build_ui(game: Game) -> gr.Blocks:
             play(chat.retry, retry, None),
         ]
         stop_button.click(stop, None, [chat, *controls], cancels=playing, queue=False)
-        chat.undo(undo, None, [chat, action], concurrency_id='story')
+        chat.undo(undo, action, [chat, action], concurrency_id='story')
         chat.edit(edit, None, chat, concurrency_id='story')
         # A new story is only saved with its first reply, which can come from Continue or Act
         library_tab.select(show_stories, None, saved_stories)
