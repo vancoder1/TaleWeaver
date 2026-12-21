@@ -147,6 +147,12 @@ button[role="tab"][aria-selected="true"] {
     overflow-y: auto !important;
 }
 
+#hint p {
+    font-size: 0.8rem;
+    color: var(--body-text-color-subdued);
+    margin: 0.4rem 0 0;
+}
+
 /* Gradio takes the outline off inputs, which leaves no sign of focus */
 textarea:focus,
 input:focus {
@@ -162,7 +168,7 @@ input:focus {
     }
 
     #story {
-        height: calc(100dvh - 360px) !important;
+        height: calc(100dvh - 400px) !important;
     }
 
     #action {
