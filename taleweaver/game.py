@@ -14,7 +14,7 @@ from taleweaver.storyteller import OllamaStoryteller, Storyteller
 
 from loguru import logger
 
-START_PROMPT = 'Begin the story: show where the main character is and what is going on around them.'
+START_PROMPT = 'Begin the story: tell the main character, as "you", where they are and what is going on around them.'
 CONTINUE_PROMPT = 'Continue the story with what the world and the other characters do next.'
 QUESTION_PREFIX = 'ai,'
 OLLAMA = 'Ollama'
