@@ -126,9 +126,8 @@ class Game:
         messages = history + [{'role': 'user', 'content': request}]
         reply = ''
         for reply in self._tell(messages):
-            # A translation needs the whole reply, so other languages wait for it
-            if story.language == 'en':
-                yield chat + [{'role': 'assistant', 'content': reply}]
+            # Other languages wait for the translation, but still yield so Stop can cut in
+            yield chat + [{'role': 'assistant', 'content': reply}] if story.language == 'en' else chat
         # Only now, so a failed or stopped reply leaves the story as it was
         story.messages = messages + [{'role': 'assistant', 'content': reply}]
         story.chat = chat + [{'role': 'assistant', 'content': self._translate(reply, 'en', story.language)}]
