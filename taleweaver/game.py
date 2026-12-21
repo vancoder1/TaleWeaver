@@ -41,6 +41,10 @@ class Game:
         return (self._provider_setting(provider, 'base_url'), self._provider_setting(provider, 'api_key'),
                 self._provider_setting(provider, 'model'))
 
+    def has_key(self, provider: str) -> bool:
+        api_key = self._provider_setting(provider, 'api_key')
+        return bool(api_key) and not api_key.startswith('YOUR_')
+
     def list_stories(self) -> List[str]:
         return list_stories(self._stories_dir())
 
@@ -94,16 +98,18 @@ class Game:
 
     def save_ai_settings(self, provider: str, base_url: str, api_key: str, model: str, system_prompt: str) -> None:
         # The openai client won't even start without a key
-        if provider != OLLAMA and not api_key.strip():
+        if provider != OLLAMA and not api_key.strip() and not self.has_key(provider):
             raise GameError(self._message('error_api_key'))
         # Only what changed, so later defaults for the rest still reach the player
         changes = {
             'ai_settings.provider': provider,
             f'ai_settings.providers.{provider}.base_url': base_url.strip(),
-            f'ai_settings.providers.{provider}.api_key': api_key.strip(),
             f'ai_settings.providers.{provider}.model': model.strip(),
             'ai_settings.system_prompt': system_prompt,
         }
+        # The key box is never filled in, so an empty one keeps the saved key
+        if api_key.strip():
+            changes[f'ai_settings.providers.{provider}.api_key'] = api_key.strip()
         for key, value in changes.items():
             if value != self.config.get(key):
                 self.config.set(key, value)

@@ -28,6 +28,9 @@ THEME = gr.themes.Base(
     button_primary_text_color_dark='*neutral_900',
     button_secondary_background_fill_dark='*neutral_800',
 )
+KEY_SAVED = 'Saved, type a new one to change it'
+KEY_MISSING = 'Paste your key here'
+KEY_NOT_NEEDED = 'Not needed for Ollama'
 EMPTY_STORY = 'Start a new story or load a saved one in the Library.'
 WAITING_STORY = "The story hasn't started yet. Press Continue if nothing comes."
 # Story names can have underscores, which Markdown would turn into italics
@@ -55,6 +58,12 @@ def _story_chat(game: Game) -> gr.Chatbot:
     if not game.story:
         return gr.Chatbot(value=[], type='messages', placeholder=EMPTY_STORY)
     return gr.Chatbot(value=game.story.chat, type='messages', placeholder=WAITING_STORY)
+
+
+def _key_placeholder(game: Game, provider: str) -> str:
+    if provider == 'Ollama':
+        return KEY_NOT_NEEDED
+    return KEY_SAVED if game.has_key(provider) else KEY_MISSING
 
 
 def _escape_markdown(text: str) -> str:
@@ -97,7 +106,7 @@ def build_ui(game: Game) -> gr.Blocks:
             with gr.Tab('Game master', id='settings'):
                 provider = gr.Dropdown(label='Provider', choices=game.providers(), value=None)
                 base_url = gr.Textbox(label='Server address')
-                api_key = gr.Textbox(label='API key', type='password', placeholder='Not needed for Ollama')
+                api_key = gr.Textbox(label='API key', type='password')
                 model = gr.Textbox(label='Model')
                 system_prompt = gr.Textbox(label='Game master prompt', lines=8, value=lambda: game.config.get('ai_settings.system_prompt'))
                 save_ai_button = gr.Button('Save AI settings', variant='primary')
@@ -138,7 +147,9 @@ def build_ui(game: Game) -> gr.Blocks:
             return _story_title(game)
 
         def show_provider(name: str) -> Any:
-            return game.provider_settings(name)
+            # The key itself never goes to the browser, only whether there is one
+            address, _, model_name = game.provider_settings(name)
+            return address, gr.Textbox(value='', placeholder=_key_placeholder(game, name)), model_name
 
         @_show_errors
         def save_ai_settings(name: str, address: str, key: str, model_name: str, prompt: str) -> None:
