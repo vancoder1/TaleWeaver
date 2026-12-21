@@ -46,6 +46,9 @@ def write_json(path: str, data: Dict[str, Any]) -> None:
     # Write next to it and swap, so a crash never leaves half a file
     with open(f"{path}.tmp", 'w', encoding='utf-8') as f:
         json.dump(data, f, indent=4, ensure_ascii=False)
+        # On disk before the swap, or a power cut can leave the new file empty
+        f.flush()
+        os.fsync(f.fileno())
     for _ in range(SAVE_TRIES - 1):
         try:
             os.replace(f"{path}.tmp", path)
