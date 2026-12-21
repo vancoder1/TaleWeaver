@@ -14,7 +14,7 @@ from loguru import logger
 
 CONTINUE_PROMPT = 'Continue the story.'
 OLLAMA = 'Ollama'
-# deep-translator has no timeout of its own and can hang forever on a bad connection
+# deep-translator has no timeout of its own and can hang on a bad connection
 TRANSLATION_TIMEOUT = 20
 TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError)
 
@@ -219,7 +219,8 @@ def _call_with_timeout(function: Callable[[], Any], timeout: float) -> Any:
     def run() -> None:
         try:
             result['value'] = function()
-        except TRANSLATION_ERRORS as e:
+        # Any error goes back to the caller, as if there were no thread
+        except Exception as e:
             result['error'] = e
 
     # Daemon, so a hung request doesn't keep the app from closing
