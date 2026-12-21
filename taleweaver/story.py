@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import shutil
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List
 
@@ -92,6 +93,13 @@ def free_name(stories_dir: str, name: str) -> str:
         taken = f"{name} {number}"
         number += 1
     return taken
+
+
+def back_up_story(stories_dir: str, trash_dir: str, name: str) -> str:
+    os.makedirs(trash_dir, exist_ok=True)
+    backup = free_name(trash_dir, name)
+    shutil.copyfile(_story_path(stories_dir, name), _story_path(trash_dir, backup))
+    return backup
 
 
 def trash_story(stories_dir: str, trash_dir: str, name: str) -> None:
