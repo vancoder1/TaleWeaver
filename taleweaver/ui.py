@@ -5,7 +5,7 @@ from typing import Any, Callable
 
 import gradio as gr
 
-from taleweaver.game import Game, GameError
+from taleweaver.game import OLLAMA, Game, GameError
 
 CSS_PATH = os.path.join(os.path.dirname(__file__), 'ui.css')
 THEME = gr.themes.Base(
@@ -28,6 +28,9 @@ THEME = gr.themes.Base(
     button_primary_text_color_dark='*neutral_900',
     button_secondary_background_fill_dark='*neutral_800',
 )
+KEY_SAVED = 'Saved, type a new one to change it'
+KEY_MISSING = 'Paste your key here'
+KEY_NOT_NEEDED = 'Not needed for Ollama'
 EMPTY_STORY = 'Start a new story or load a saved one in the Library.'
 WAITING_STORY = "The story hasn't started yet. Press Continue if nothing comes."
 # Story names can have underscores, which Markdown would turn into italics
@@ -57,6 +60,12 @@ def _story_chat(game: Game) -> gr.Chatbot:
     return gr.Chatbot(value=game.story.chat, type='messages', placeholder=WAITING_STORY)
 
 
+def _key_placeholder(game: Game, provider: str) -> str:
+    if provider == OLLAMA:
+        return KEY_NOT_NEEDED
+    return KEY_SAVED if game.has_key(provider) else KEY_MISSING
+
+
 def _escape_markdown(text: str) -> str:
     return MARKDOWN_SPECIAL.sub(r'\\\1', text)
 
@@ -78,7 +87,7 @@ def build_ui(game: Game) -> gr.Blocks:
                     act_button = gr.Button('Act', variant='primary', scale=0, min_width=80)
                     continue_button = gr.Button('Continue', scale=0, min_width=80)
 
-            with gr.Tab('Library', id='library'):
+            with gr.Tab('Library', id='library') as library_tab:
                 language = gr.Dropdown(label='Language', choices=languages, value=languages[0])
                 with gr.Row():
                     with gr.Column(min_width=260):
@@ -97,7 +106,7 @@ def build_ui(game: Game) -> gr.Blocks:
             with gr.Tab('Game master', id='settings'):
                 provider = gr.Dropdown(label='Provider', choices=game.providers(), value=None)
                 base_url = gr.Textbox(label='Server address')
-                api_key = gr.Textbox(label='API key', type='password', placeholder='Not needed for Ollama')
+                api_key = gr.Textbox(label='API key', type='password')
                 model = gr.Textbox(label='Model')
                 system_prompt = gr.Textbox(label='Game master prompt', lines=8, value=lambda: game.config.get('ai_settings.system_prompt'))
                 save_ai_button = gr.Button('Save AI settings', variant='primary')
@@ -105,8 +114,10 @@ def build_ui(game: Game) -> gr.Blocks:
         @_show_errors
         def start(name: str, story_setting: str, story_language: str) -> Any:
             game.start(name, story_setting, story_language)
-            stories = gr.Dropdown(choices=game.list_stories(), value=game.story.name)
-            return _story_chat(game), _story_title(game), stories, gr.Tabs(selected='play')
+            return _story_chat(game), _story_title(game), gr.Tabs(selected='play')
+
+        def show_stories() -> Any:
+            return gr.Dropdown(choices=game.list_stories())
 
         @_show_errors
         def load(name: str, story_language: str) -> Any:
@@ -138,7 +149,9 @@ def build_ui(game: Game) -> gr.Blocks:
             return _story_title(game)
 
         def show_provider(name: str) -> Any:
-            return game.provider_settings(name)
+            # The key itself never goes to the browser, only whether there is one
+            address, _, model_name = game.provider_settings(name)
+            return address, gr.Textbox(value='', placeholder=_key_placeholder(game, name)), model_name
 
         @_show_errors
         def save_ai_settings(name: str, address: str, key: str, model_name: str, prompt: str) -> None:
@@ -146,8 +159,10 @@ def build_ui(game: Game) -> gr.Blocks:
             gr.Info('AI settings saved.')
 
         # One story is played at a time, so these never run side by side
-        start_button.click(start, [story_name, setting, language], [chat, story_title, saved_stories, tabs], concurrency_id='story').success(
+        start_button.click(start, [story_name, setting, language], [chat, story_title, tabs], concurrency_id='story').success(
             continue_story, None, chat, concurrency_id='story')
+        # A new story is only saved with its first reply, which can come from Continue or Act
+        library_tab.select(show_stories, None, saved_stories)
         # Picking a story only shows its language, translating waits for Load
         saved_stories.change(show_story_language, saved_stories, language)
         load_button.click(load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story')

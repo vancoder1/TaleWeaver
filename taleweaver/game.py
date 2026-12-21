@@ -1,4 +1,5 @@
-from typing import Any, Dict, List, Optional, Tuple, Union
+import threading
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 import openai
 import requests
@@ -14,7 +15,9 @@ from loguru import logger
 
 CONTINUE_PROMPT = 'Continue the story.'
 OLLAMA = 'Ollama'
-TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException)
+# deep-translator has no timeout of its own and can hang on a bad connection
+TRANSLATION_TIMEOUT = 20
+TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError)
 
 
 class GameError(Exception):
@@ -42,6 +45,10 @@ class Game:
         return (self._provider_setting(provider, 'base_url'), self._provider_setting(provider, 'api_key'),
                 self._provider_setting(provider, 'model'))
 
+    def has_key(self, provider: str) -> bool:
+        api_key = self._provider_setting(provider, 'api_key')
+        return bool(api_key) and not api_key.startswith('YOUR_')
+
     def list_stories(self) -> List[str]:
         return list_stories(self._stories_dir())
 
@@ -51,9 +58,8 @@ class Game:
             raise GameError(self._message('error_story_name'))
         if story_exists(self._stories_dir(), name):
             raise GameError(self._message('error_story_exists'))
-        story = Story(name, setting, self._language_code(language))
-        story.save(self._stories_dir())
-        self.story = story
+        # Saved with its first reply, so a failed one leaves no empty story behind
+        self.story = Story(name, setting, self._language_code(language))
         logger.info(f"Started story {name}")
 
     def story_language(self, name: str) -> Optional[str]:
@@ -95,16 +101,18 @@ class Game:
 
     def save_ai_settings(self, provider: str, base_url: str, api_key: str, model: str, system_prompt: str) -> None:
         # The openai client won't even start without a key
-        if provider != OLLAMA and not api_key.strip():
+        if provider != OLLAMA and not api_key.strip() and not self.has_key(provider):
             raise GameError(self._message('error_api_key'))
         # Only what changed, so later defaults for the rest still reach the player
         changes = {
             'ai_settings.provider': provider,
             f'ai_settings.providers.{provider}.base_url': base_url.strip(),
-            f'ai_settings.providers.{provider}.api_key': api_key.strip(),
             f'ai_settings.providers.{provider}.model': model.strip(),
             'ai_settings.system_prompt': system_prompt,
         }
+        # The key box is never filled in, so an empty one keeps the saved key
+        if api_key.strip():
+            changes[f'ai_settings.providers.{provider}.api_key'] = api_key.strip()
         for key, value in changes.items():
             if value != self.config.get(key):
                 self.config.set(key, value)
@@ -185,7 +193,7 @@ class Game:
         if source == target:
             return text
         # Text with no words in it comes back as None
-        return self._translate_with_google(text, source, target) or text
+        return _call_with_timeout(lambda: self._translate_with_google(text, source, target), TRANSLATION_TIMEOUT) or text
 
     def _translate_message(self, message: Dict[str, str], source: str, target: str) -> Dict[str, str]:
         return {'role': message['role'], 'content': self._translate_or_raise(message['content'], source, target)}
@@ -217,3 +225,24 @@ class Game:
 
     def _message(self, key: str) -> str:
         return self.config.get(f'user_messages.{key}')
+
+
+def _call_with_timeout(function: Callable[[], Any], timeout: float) -> Any:
+    result = {}
+
+    def run() -> None:
+        try:
+            result['value'] = function()
+        # Any error goes back to the caller, as if there were no thread
+        except Exception as e:
+            result['error'] = e
+
+    # Daemon, so a hung request doesn't keep the app from closing
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(timeout)
+    if thread.is_alive():
+        raise TimeoutError(f"No answer in {timeout} seconds")
+    if 'error' in result:
+        raise result['error']
+    return result.get('value')
