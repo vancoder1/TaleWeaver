@@ -7,7 +7,8 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 - **Dynamic Storytelling**: Experience narratives that evolve based on your decisions, making each playthrough unique.
 - **Offline or Online**: Play on your own PC with [Ollama](https://ollama.com), or use a free online provider: Google AI Studio, NVIDIA or Cloudflare.
 - **Long Stories**: Old events are folded into chapters and a list of story facts, like who died and what you carry, so the game master remembers them without running out of room.
-- **Your Language**: Play in English, Russian, Chinese, Japanese, French or German.
+- **Your Language**: The game and its menus come in English, Russian, Ukrainian, Spanish, Portuguese, French, German, Italian, Chinese, Japanese and Korean. TaleWeaver picks your browser's language, and you can switch it in **Settings**.
+- **Bring Your Stories**: Import character cards (the PNG pictures with a character inside), SillyTavern chats, KoboldAI saves, NovelAI scenarios and lorebooks, and AI Dungeon story cards.
 - **Customizable Worlds**: Set the stage for your adventures with customizable world settings and parameters.
 - **Saved Stories**: Every story is saved as you play and can be picked up later.
 
@@ -63,7 +64,7 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
     ```
     On other systems, run `pip install -r requirements.txt` and `ollama pull huihui_ai/qwen3.5-abliterated:9b` once, then `python -m taleweaver` from the project folder. TaleWeaver opens in your browser.
 
-2. **Pick a game master** in **Game master**. On a small phone that tab is under the **…** menu next to the others.
+2. **Pick a game master** in **Settings**. On a small phone that tab is under the **…** menu next to the others.
     - **Ollama** is the default and runs on your PC, no key and no limits. Keep Ollama running while you play.
     - Or pick an online provider, put in its free API key and press **Save AI settings**:
 
@@ -95,8 +96,10 @@ taleweaver/
   character.py        saving and loading characters and their pictures
   formats.py          reading character cards, lorebooks and other apps' saves
   game.py             the rules: character, story, translation
+  locales/            the interface's words, one file per language
   memory.py           story facts and chapters, the long-term memory
   story.py            saving and loading a story
+  texts.py            picks the words from locales/ for the player's language
   storyteller.py      talks to Ollama or an online provider
   ui.py               the Gradio screen
   ui.css              its look: one column, a book font for the story
