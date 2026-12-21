@@ -270,10 +270,11 @@ class Game:
         language_code = self._load_story(name).language
         return next((language for language, code in self.config.get('game_options.languages').items() if code == language_code), None)
 
-    def load(self, name: str, language: str) -> None:
+    def load(self, name: str, language: str) -> bool:
         story = self._load_story(name)
         language_code = self._language_code(language)
-        if story.language != language_code:
+        translated = story.language != language_code
+        if translated:
             try:
                 story.chat = [self._translate_message(message, story.language, language_code) for message in story.chat]
             except TRANSLATION_ERRORS as e:
@@ -281,11 +282,14 @@ class Game:
                 logger.error(f"Failed to translate story {name}: {e}")
                 raise GameError(self._message('error_translation'))
             story.language = language_code
+            # Each machine translation loses a little, so the old one goes to the trash
+            trash_story(self._stories_dir(), self.config.get('application_paths.trash_dir'), name)
             story.save(self._stories_dir())
         if not story.character:
             story.character = self._old_story_character()
         self.story = story
         logger.info(f"Loaded story {name}")
+        return translated
 
     def act(self, text: str) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
