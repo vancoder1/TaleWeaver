@@ -24,7 +24,10 @@ class Character:
     @classmethod
     def load(cls, characters_dir: str, name: str) -> 'Character':
         with open(_character_path(characters_dir, name), 'r', encoding='utf-8') as f:
-            return cls(**json.load(f))
+            character = cls(**json.load(f))
+        # A copy made by hand still has the old name inside
+        character.name = name
+        return character
 
 
 def list_characters(characters_dir: str) -> List[str]:
