@@ -147,7 +147,11 @@ button[role="tab"][aria-selected="true"] {
     overflow-y: auto !important;
 }
 
-#hint p {
+#hint p,
+#memory-hint p,
+#lore-hint p,
+#character-hint p,
+#story-info p {
     font-size: 0.8rem;
     color: var(--body-text-color-subdued);
     margin: 0.4rem 0 0;
