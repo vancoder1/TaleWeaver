@@ -27,6 +27,7 @@ class Storyteller:
         return response.choices[0].message.content if response.choices else ''
 
     def stream(self, system_prompt: str, messages: List[Dict[str, str]]) -> Iterator[str]:
+        self.cut_off = False
         # Closing it on Stop hangs up, so the provider stops writing too
         with self.client.chat.completions.create(
             model=self.model,
@@ -35,7 +36,11 @@ class Storyteller:
         ) as response:
             for chunk in response:
                 # Some providers end with a chunk that has no choices, only the usage
-                if chunk.choices and chunk.choices[0].delta.content:
+                if not chunk.choices:
+                    continue
+                if chunk.choices[0].finish_reason:
+                    self.cut_off = chunk.choices[0].finish_reason == 'length'
+                if chunk.choices[0].delta.content:
                     yield chunk.choices[0].delta.content
 
 
@@ -55,8 +60,9 @@ class OllamaStoryteller:
         return response.json()['message']['content']
 
     def stream(self, system_prompt: str, messages: List[Dict[str, str]]) -> Iterator[str]:
+        self.cut_off = False
         body = self._request_body(system_prompt, messages, True)
-        # Only the story replies, the memory's JSON would get cut off
+        # Not in tell(), the memory's JSON would get cut off
         body['options'] = {**self.options, 'num_predict': self.reply_tokens}
         # Closing it on Stop hangs up, and Ollama stops the model when it sees that
         with requests.post(f"{self.base_url}/api/chat", timeout=OLLAMA_TIMEOUT, json=body, stream=True) as response:
@@ -68,6 +74,8 @@ class OllamaStoryteller:
                 # Ollama sends a crash halfway, like running out of memory, as its own line
                 if 'error' in chunk:
                     raise requests.RequestException(chunk['error'])
+                if chunk['done']:
+                    self.cut_off = chunk.get('done_reason') == 'length'
                 yield chunk['message']['content']
 
     def _request_body(self, system_prompt: str, messages: List[Dict[str, str]], stream: bool) -> Dict[str, Any]:
