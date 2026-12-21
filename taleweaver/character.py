@@ -1,0 +1,65 @@
+import json
+import os
+from dataclasses import asdict, dataclass
+from typing import List, Optional
+
+from PIL import Image
+
+from taleweaver.story import is_valid_name
+
+# Big enough for a card's picture, small enough to stay quick in the browser
+PICTURE_SIZE = (512, 768)
+
+
+@dataclass
+class Character:
+    name: str
+    backstory: str
+
+    def save(self, characters_dir: str) -> None:
+        os.makedirs(characters_dir, exist_ok=True)
+        with open(_character_path(characters_dir, self.name), 'w', encoding='utf-8') as f:
+            json.dump(asdict(self), f, indent=4, ensure_ascii=False)
+
+    @classmethod
+    def load(cls, characters_dir: str, name: str) -> 'Character':
+        with open(_character_path(characters_dir, name), 'r', encoding='utf-8') as f:
+            return cls(**json.load(f))
+
+
+def list_characters(characters_dir: str) -> List[str]:
+    if not os.path.isdir(characters_dir):
+        return []
+    return sorted((file[:-5] for file in os.listdir(characters_dir) if file.endswith('.json')), key=str.lower)
+
+
+def character_exists(characters_dir: str, name: str) -> bool:
+    return is_valid_name(name) and os.path.exists(_character_path(characters_dir, name))
+
+
+def picture_path(characters_dir: str, name: str) -> Optional[str]:
+    path = os.path.join(characters_dir, f"{name}.png")
+    return path if os.path.exists(path) else None
+
+
+def save_picture(characters_dir: str, name: str, image_path: str) -> None:
+    with Image.open(image_path) as image:
+        # A CMYK photo can't be saved as PNG as it is
+        image = image.convert('RGBA')
+        image.thumbnail(PICTURE_SIZE)
+        image.save(os.path.join(characters_dir, f"{name}.png"), 'PNG')
+
+
+def remove_picture(characters_dir: str, name: str) -> None:
+    picture = picture_path(characters_dir, name)
+    if picture:
+        os.remove(picture)
+
+
+def delete_character(characters_dir: str, name: str) -> None:
+    os.remove(_character_path(characters_dir, name))
+    remove_picture(characters_dir, name)
+
+
+def _character_path(characters_dir: str, name: str) -> str:
+    return os.path.join(characters_dir, f"{name}.json")
