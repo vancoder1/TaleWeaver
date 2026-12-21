@@ -93,7 +93,7 @@ def build_ui(game: Game) -> gr.Blocks:
                 story_title = gr.Markdown(lambda: _story_title(game), elem_id='story-title')
                 chat = gr.Chatbot(
                     type='messages', layout='panel', height='calc(100dvh - 300px)', min_height=240, show_label=False,
-                    container=False, elem_id='story',
+                    container=False, editable='all', elem_id='story',
                 )
                 with gr.Row(equal_height=True, elem_id='actions'):
                     action = gr.Textbox(show_label=False, placeholder='What do you do?', max_lines=1, scale=1, min_width=200, container=False, elem_id='action')
@@ -154,6 +154,20 @@ def build_ui(game: Game) -> gr.Blocks:
         def continue_story() -> Any:
             yield from _play(game, game.continue_story())
 
+        def retry() -> Any:
+            yield from _play(game, game.retry())
+
+        @_show_errors
+        def undo() -> Any:
+            # The undone action goes back in the box, to fix and send again
+            action_text = game.undo()
+            return game.story.chat, action_text or gr.skip()
+
+        @_show_errors
+        def edit(data: gr.EditData) -> Any:
+            game.edit(data.index, data.value)
+            return game.story.chat
+
         def busy() -> Any:
             # The box too, or Enter would queue a turn that Stop can't reach
             return gr.Button(visible=False), gr.Button(interactive=False), gr.Button(visible=True), gr.Textbox(interactive=False)
@@ -195,8 +209,11 @@ def build_ui(game: Game) -> gr.Blocks:
             play(act_button.click, act, action),
             play(action.submit, act, action),
             play(continue_button.click, continue_story, None),
+            play(chat.retry, retry, None),
         ]
         stop_button.click(stop, None, [chat, *controls], cancels=playing, queue=False)
+        chat.undo(undo, None, [chat, action], concurrency_id='story')
+        chat.edit(edit, None, chat, concurrency_id='story')
         # A new story is only saved with its first reply, which can come from Continue or Act
         library_tab.select(show_stories, None, saved_stories)
         # Picking a story only shows its language, translating waits for Load

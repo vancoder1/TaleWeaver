@@ -64,9 +64,21 @@ button[role="tab"][aria-selected="true"] {
     --chatbot-text-size: 1.125rem;
 }
 
-/* Its only button is Clear, which empties the screen but not the save */
-#story .icon-button-wrapper {
+/* The top button is Clear, which empties the screen but not the save */
+#story .icon-button-wrapper.top-panel {
     display: none;
+}
+
+/* Buttons under every paragraph are too busy, only the last and the one you point at */
+#story .message-buttons {
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+
+#story .message-row:hover .message-buttons,
+#story .message-row:focus-within .message-buttons,
+#story .message-row:last-child .message-buttons {
+    opacity: 1;
 }
 
 #story .message-row,
