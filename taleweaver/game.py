@@ -14,6 +14,7 @@ from taleweaver.storyteller import OllamaStoryteller, Storyteller
 
 from loguru import logger
 
+START_PROMPT = 'Begin the story: show where the main character is and what is going on around them.'
 CONTINUE_PROMPT = 'Continue the story with what the world and the other characters do next.'
 OLLAMA = 'Ollama'
 # deep-translator has no timeout of its own and can hang on a bad connection
@@ -96,7 +97,8 @@ class Game:
     def continue_story(self) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
         self._fold_old_messages()
-        yield from self._reply(story.chat, story.messages, CONTINUE_PROMPT)
+        request = CONTINUE_PROMPT if story.chat else START_PROMPT
+        yield from self._reply(story.chat, story.messages, request)
 
     def retry(self) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
