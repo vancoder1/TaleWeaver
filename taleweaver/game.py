@@ -13,7 +13,7 @@ from taleweaver.storyteller import OllamaStoryteller, Storyteller
 
 from loguru import logger
 
-CONTINUE_PROMPT = 'Continue the story.'
+CONTINUE_PROMPT = 'Continue the story with what the world and the other characters do next.'
 OLLAMA = 'Ollama'
 # deep-translator has no timeout of its own and can hang on a bad connection
 TRANSLATION_TIMEOUT = 20
