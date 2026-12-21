@@ -15,12 +15,10 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 ## 🖥️ System Requirements
 
 ### Minimum Requirements:
-- **Python**: Version 3.13
 - **RAM**: 4GB
 - **Free Disk Space**: 500MB
 
 ### Recommended Requirements:
-- **Python**: Version 3.13
 - **RAM**: 8GB or more
 - **Free Disk Space**: 1GB
 
@@ -35,34 +33,28 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 
 ### Prerequisites
 
-1. **Python 3.13**: Ensure Python is installed on your system. You can download it from [python.org](https://www.python.org/).
+You don't need Python, Git or anything else. The start script installs what is missing the first time you run it.
 
-2. **Miniconda**: Ensure Miniconda is installed. Don't forget to check `Add to PATH` during installation. Download it here [Miniconda](https://docs.anaconda.com/free/miniconda/index.html).
-
-3. **Ollama** (to play offline): install it from [ollama.com](https://ollama.com) before running the installer, it downloads the model for you.
+1. **Ollama** (to play offline): install it from [ollama.com](https://ollama.com) before you start, the start script downloads the model for you.
 
 ### Steps
 
-1. **Clone the Repository**:
+1. **Get TaleWeaver**: on [the GitHub page](https://github.com/vancoder1/TaleWeaver) press **Code** > **Download ZIP** and unzip it, or clone it:
     ```sh
     git clone https://github.com/vancoder1/TaleWeaver.git
     cd TaleWeaver
     ```
 
-2. **Install everything using install_windows.bat**:
-    ```sh
-    .\install_windows.bat
-    ```
+2. **Run the start script** from the TaleWeaver folder:
+    - **Windows**: double-click `start_windows.bat`. If SmartScreen stops it, press **More info** > **Run anyway**.
+    - **macOS**: right-click `start_macos.command` > **Open** the first time, as Gatekeeper blocks files from the internet. Or run `xattr -dr com.apple.quarantine .` once in Terminal from the TaleWeaver folder, so the update script opens too.
+    - **Linux**: run `bash start.sh`.
 
-3. **Wait for the installation to complete**.
+3. **Wait for the first start to finish**. It installs [uv](https://docs.astral.sh/uv/), Python 3.13 and the requirements, and downloads the offline model if Ollama is installed. Next starts take a few seconds.
 
 ## 📖 Usage
 
-1. **Start the Application**:
-    ```sh
-    .\start_server_windows.bat
-    ```
-    On other systems, run `pip install -r requirements.txt` and `ollama pull huihui_ai/qwen3.5-abliterated:9b` once, then `python -m taleweaver` from the project folder. TaleWeaver opens in your browser.
+1. **Start the Application**: run the same start script again. TaleWeaver opens in your browser.
 
 2. **Pick a game master** in **Settings**. On a small phone that tab is under the **…** menu next to the others.
     - **Ollama** is the default and runs on your PC, no key and no limits. Keep Ollama running while you play.
@@ -86,9 +78,15 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 
 7. **Bring stories from other apps**: **Import a story or a card** in the **Library** takes TaleWeaver saves, character cards (the PNG pictures with a character inside, JSON and CHARX, like the ones on chub.ai), SillyTavern chats (`.jsonl`), KoboldAI saves and NovelAI scenarios. A card becomes a story with that character in it, and you still play your own. **Import world notes** in **Memory** adds SillyTavern World Info, NovelAI lorebooks and AI Dungeon story cards to the story, and **Import a card** in **Characters** makes a card your character. **Download card** saves your character as a card other apps can open.
 
+6. **Update TaleWeaver**: run `update_windows.bat`, `update_macos.command` or `bash update.sh`. It uses git if you cloned, or downloads the latest version from GitHub if you didn't. Your stories and settings are kept, and the next start installs any new requirements.
+
 ## 🛠️ Development
 
 ```
+start_windows.bat     installs what is missing and starts the game
+start_macos.command   the same for macOS, double-click it
+start.sh              the same for Linux, and what the macOS one runs
+update_windows.bat    updates TaleWeaver, the macOS and Linux ones are update_macos.command and update.sh
 config/config.json    default settings, your changes go to config/settings.json
 taleweaver/
   __main__.py         starts logging and the web UI
@@ -103,6 +101,7 @@ taleweaver/
   storyteller.py      talks to Ollama or an online provider
   ui.py               the Gradio screen
   ui.css              its look: one column, a book font for the story
+  update.py           the update scripts run this
 data/chats/           your saved stories
 logs/                 logs
 ```
