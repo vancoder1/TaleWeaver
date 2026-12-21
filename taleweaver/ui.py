@@ -5,7 +5,7 @@ from typing import Any, Callable
 
 import gradio as gr
 
-from taleweaver.game import Game, GameError
+from taleweaver.game import OLLAMA, Game, GameError
 
 CSS_PATH = os.path.join(os.path.dirname(__file__), 'ui.css')
 THEME = gr.themes.Base(
@@ -61,7 +61,7 @@ def _story_chat(game: Game) -> gr.Chatbot:
 
 
 def _key_placeholder(game: Game, provider: str) -> str:
-    if provider == 'Ollama':
+    if provider == OLLAMA:
         return KEY_NOT_NEEDED
     return KEY_SAVED if game.has_key(provider) else KEY_MISSING
 
