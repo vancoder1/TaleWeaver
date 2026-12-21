@@ -123,9 +123,10 @@ def world_notes(lore: List[Dict[str, Any]], messages: List[Dict[str, str]]) -> s
         # A note with no words is always sent, like the world's basic rules
         if entry['keys'] and not any(key.lower() in recent for key in entry['keys']):
             continue
+        # A long note that doesn't fit still lets the shorter ones after it in
+        if size + len(entry['text']) > MAX_LORE_CHARS:
+            continue
         size += len(entry['text'])
-        if size > MAX_LORE_CHARS:
-            break
         notes.append(f"- {entry['text']}")
     return f"World notes:\n{'\n'.join(notes)}\n" if notes else ''
 
