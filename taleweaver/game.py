@@ -174,6 +174,9 @@ class Game:
             raise GameError(self._message('error_import'))
         # Other apps' files only have the chat, the game master needs its own side of it
         if not story.messages:
+            # Retry and Undo expect a reply last, a line nobody answered can be typed again
+            while story.chat and story.chat[-1]['role'] == 'user':
+                story.chat.pop()
             story.messages = self._messages_from_chat(story.chat)
         # Never over a saved story, an import only ever adds one
         story.name = self._free_name(self._stories_dir(), story.name, path)
