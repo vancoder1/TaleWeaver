@@ -34,6 +34,8 @@ SETTING_PREVIEW = 300
 STORY_FILES = ['.json', '.png', '.charx', '.jsonl', '.scenario']
 LORE_FILES = ['.json', '.png', '.charx', '.lorebook']
 CARD_FILES = ['.png', '.json', '.charx']
+# idea_1_name to idea_6_name and their settings in locales/
+IDEAS = 6
 # Story names can have underscores, which Markdown would turn into italics
 MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
 
@@ -103,6 +105,10 @@ def _story_info(game: Game, name: str) -> str:
     preview = setting.strip()[:SETTING_PREVIEW] + ('...' if len(setting.strip()) > SETTING_PREVIEW else '')
     played = time.strftime('%Y-%m-%d %H:%M', time.localtime(played))
     return f"{game.text('story_info', date=played, replies=replies)}\n\n{_escape_markdown(preview)}"
+
+
+def _ideas(game: Game) -> List[Tuple[str, int]]:
+    return [(game.text(f'idea_{number}_name'), number) for number in range(1, IDEAS + 1)]
 
 
 def _escape_markdown(text: str) -> str:
@@ -175,6 +181,7 @@ def build_ui(game: Game) -> gr.Blocks:
                                 download_save = say(gr.DownloadButton(size='sm', min_width=80), label='download_save')
                                 download_text = say(gr.DownloadButton(size='sm', min_width=80), label='download_text')
                     with gr.Column(min_width=260):
+                        idea = say(gr.Dropdown(choices=_ideas(game), value=None), label='start_from_idea', info='start_from_idea_info')
                         story_name = say(gr.Textbox(max_lines=1), label='story_name', placeholder='story_name_placeholder')
                         setting = say(gr.Textbox(lines=4), label='setting', placeholder='setting_placeholder')
                         play_as = say(gr.Dropdown(choices=game.characters(), value=None), label='play_as')
@@ -210,11 +217,17 @@ def build_ui(game: Game) -> gr.Blocks:
                 system_prompt = say(gr.Textbox(lines=8, value=lambda: game.config.get('ai_settings.system_prompt')), label='system_prompt')
                 save_ai_button = say(gr.Button(variant='primary'), value='save_ai')
 
+        def use_idea(number: int) -> Any:
+            if not number:
+                return gr.skip(), gr.skip()
+            return game.text(f'idea_{number}_name'), game.text(f'idea_{number}_setting')
+
         def relabel() -> List[Any]:
             words = [gr.update(**{prop: game.text(key) for prop, key in keys.items()}) for _, keys in translated]
             language_name = game.language_name(game.interface_language())
             # The story language follows, most play in the language they read the page in
-            return [*words, language_name, language_name, _story_title(game), _story_chat(game), gr.Dataframe(value=_lore_table(game))]
+            return [*words, language_name, language_name, _story_title(game), _story_chat(game), gr.Dataframe(value=_lore_table(game)),
+                    gr.Dropdown(choices=_ideas(game), value=None)]
 
         def show_language(request: gr.Request) -> List[Any]:
             game.use_browser_language(request.headers.get('accept-language', ''))
@@ -445,7 +458,8 @@ def build_ui(game: Game) -> gr.Blocks:
         ui.load(lambda: game.config.get('ai_settings.provider'), None, provider)
         ui.load(lambda: gr.Dropdown(choices=game.list_stories()), None, saved_stories)
         ui.load(show_characters, [characters, play_as], [characters, play_as])
-        relabeled = [component for component, _ in translated] + [language, interface_language, story_title, chat, lore]
+        relabeled = [component for component, _ in translated] + [language, interface_language, story_title, chat, lore, idea]
+        idea.input(use_idea, idea, [story_name, setting])
         ui.load(show_language, None, relabeled).then(show_provider, provider, [base_url, api_key, model])
         # Only the player's own pick, a change from code would switch it back and forth
         interface_language.input(switch_language, interface_language, relabeled).then(
