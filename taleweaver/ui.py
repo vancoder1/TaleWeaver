@@ -31,6 +31,8 @@ THEME = gr.themes.Base(
 KEY_SAVED = 'Saved, type a new one to change it'
 KEY_MISSING = 'Paste your key here'
 KEY_NOT_NEEDED = 'Not needed for Ollama'
+ACTION_PLACEHOLDER = 'What do you do? Put what you say in "quotes"'
+ACTION_HINT = 'Enter on an empty line continues the story. Start with "AI," to ask the game master something outside the story.'
 EMPTY_STORY = 'Start a new story or load a saved one in the Library.'
 # Story names can have underscores, which Markdown would turn into italics
 MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
@@ -97,15 +99,20 @@ def build_ui(game: Game) -> gr.Blocks:
             with gr.Tab('Story', id='play'):
                 story_title = gr.Markdown(lambda: _story_title(game), elem_id='story-title')
                 chat = gr.Chatbot(
-                    type='messages', layout='panel', height='calc(100dvh - 300px)', min_height=240, show_label=False,
+                    type='messages', layout='panel', height='calc(100dvh - 330px)', min_height=240, show_label=False,
                     container=False, editable='all', elem_id='story',
                 )
                 with gr.Row(equal_height=True, elem_id='actions'):
-                    action = gr.Textbox(show_label=False, placeholder='What do you do?', max_lines=1, scale=1, min_width=200, container=False, elem_id='action')
+                    # Enter sends, Shift+Enter starts a new line, the box grows up to max_lines
+                    action = gr.Textbox(
+                        show_label=False, placeholder=ACTION_PLACEHOLDER, lines=1, max_lines=6, scale=1, min_width=200,
+                        container=False, elem_id='action',
+                    )
                     act_button = gr.Button('Act', variant='primary', scale=0, min_width=80)
                     # In Act's place, so a click that comes as the reply ends doesn't hit Continue
                     stop_button = gr.Button('Stop', scale=0, min_width=80, visible=False)
                     continue_button = gr.Button('Continue', scale=0, min_width=80)
+                gr.Markdown(ACTION_HINT, elem_id='hint')
 
             with gr.Tab('Library', id='library') as library_tab:
                 language = gr.Dropdown(label='Language', choices=languages, value=languages[0])
@@ -155,6 +162,13 @@ def build_ui(game: Game) -> gr.Blocks:
                 yield gr.skip(), gr.skip()
                 return
             yield from _play(game, game.act(text), True)
+
+        def act_or_continue(text: str) -> Any:
+            # Enter on an empty line continues, like in AI Dungeon
+            if not text.strip():
+                yield from continue_story()
+                return
+            yield from act(text)
 
         def continue_story() -> Any:
             yield from _play(game, game.continue_story())
@@ -215,7 +229,7 @@ def build_ui(game: Game) -> gr.Blocks:
         playing = [
             play(start_event.success, continue_story, None),
             play(act_button.click, act, action),
-            play(action.submit, act, action),
+            play(action.submit, act_or_continue, action),
             play(continue_button.click, continue_story, None),
             play(chat.retry, retry, None),
         ]
