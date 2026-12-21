@@ -1,6 +1,7 @@
 import threading
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 
+import httpx
 import openai
 import requests
 from deep_translator import GoogleTranslator
@@ -81,17 +82,18 @@ class Game:
         self.story = story
         logger.info(f"Loaded story {name}")
 
-    def act(self, text: str) -> None:
+    def act(self, text: str) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
-        reply = self._tell(self._translate(text, story.language, 'en'))
-        story.chat.append({'role': 'user', 'content': text})
-        story.chat.append({'role': 'assistant', 'content': reply})
-        story.save(self._stories_dir())
+        chat = story.chat + [{'role': 'user', 'content': text}]
+        # Shown before the fold, which is a whole extra request
+        yield chat
+        self._fold_old_messages()
+        yield from self._reply(chat, story.messages, self._translate(text, story.language, 'en'))
 
-    def continue_story(self) -> None:
+    def continue_story(self) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
-        story.chat.append({'role': 'assistant', 'content': self._tell(CONTINUE_PROMPT)})
-        story.save(self._stories_dir())
+        self._fold_old_messages()
+        yield from self._reply(story.chat, story.messages, CONTINUE_PROMPT)
 
     def save_character(self, name: str, backstory: str) -> None:
         if not name.strip():
@@ -118,32 +120,44 @@ class Game:
                 self.config.set(key, value)
         self.storyteller = self._initialize_storyteller()
 
-    def _tell(self, text: str) -> str:
+    def _reply(self, chat: List[Dict[str, str]], history: List[Dict[str, str]], request: str) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
-        # Before the request, so it never grows past what the model takes
-        self._fold_old_messages()
-        messages = story.messages + [{'role': 'user', 'content': text}]
+        yield chat
+        messages = history + [{'role': 'user', 'content': request}]
+        reply = ''
+        for reply in self._tell(messages):
+            # A translation needs the whole reply, so other languages wait for it
+            if story.language == 'en':
+                yield chat + [{'role': 'assistant', 'content': reply}]
+        # Only now, so a failed or stopped reply leaves the story as it was
+        story.messages = messages + [{'role': 'assistant', 'content': reply}]
+        story.chat = chat + [{'role': 'assistant', 'content': self._translate(reply, 'en', story.language)}]
+        story.save(self._stories_dir())
+        yield story.chat
+
+    def _tell(self, messages: List[Dict[str, str]]) -> Iterator[str]:
+        reply = ''
         try:
-            reply = self.storyteller.tell(self._system_prompt(), messages)
+            for piece in self.storyteller.stream(self._system_prompt(), messages):
+                reply += piece
+                yield reply
         except (openai.AuthenticationError, openai.PermissionDeniedError) as e:
             logger.error(f"Failed to get a reply, the key wasn't accepted: {e}")
             raise GameError(self._message('error_api_key'))
         except openai.RateLimitError as e:
             logger.error(f"Failed to get a reply, the free limit is used up: {e}")
             raise GameError(self._message('error_rate_limit'))
-        except openai.APIError as e:
+        except (openai.APIError, httpx.HTTPError) as e:
+            # httpx when the connection drops halfway through the reply
             logger.error(f"Failed to get a reply from the AI: {e}")
             raise GameError(self._message('error_ai_generation'))
         except requests.RequestException as e:
             logger.error(f"Failed to get a reply from Ollama: {e}")
             raise GameError(self._message('error_ollama'))
-        if not reply:
+        if not reply.strip():
             # Gemini answers with nothing when its safety filter blocks a scene
             logger.error('Failed to get a reply, the AI sent back nothing')
             raise GameError(self._message('error_ai_generation'))
-        translated_reply = self._translate(reply, 'en', story.language)
-        story.messages = messages + [{'role': 'assistant', 'content': reply}]
-        return translated_reply
 
     def _fold_old_messages(self) -> None:
         story = self._current_story()
