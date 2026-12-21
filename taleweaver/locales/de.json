@@ -65,6 +65,7 @@
     "idea_6_setting": "Eine Karawanserei an der Seidenstraße, 1271. Händler, Spione und Pilger teilen sich heute Nacht denselben Innenhof, und einer von ihnen wurde im Morgengrauen tot aufgefunden, mit einem versiegelten Brief des Khans im Ärmel.",
     "story_info": "Zuletzt gespielt {date}, {replies} Antworten",
     "story_trashed": "{name} liegt jetzt in data/trash.",
+    "story_translated": "{name} ist jetzt übersetzt. Die vorherige Fassung liegt in data/trash als {backup}.",
     "imported": "{name} importiert.",
 
     "character": "Figur",

@@ -263,7 +263,9 @@ def build_ui(game: Game) -> gr.Blocks:
 
         @_show_errors
         def load(name: str, story_language: str) -> Any:
-            game.load(name, story_language)
+            backup = game.load(name, story_language)
+            if backup:
+                gr.Info(game.text('story_translated', name=name, backup=backup))
             return _story_chat(game), _story_title(game), gr.Tabs(selected='play')
 
         @_show_errors

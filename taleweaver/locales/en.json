@@ -65,6 +65,7 @@
     "idea_6_setting": "A caravanserai on the Silk Road, 1271. Merchants, spies and pilgrims share the same courtyard tonight, and one of them was found dead at dawn with a sealed letter from the Khan in his sleeve.",
     "story_info": "Last played {date}, {replies} replies",
     "story_trashed": "{name} is in data/trash now.",
+    "story_translated": "{name} is translated now. The story as it was is in data/trash as {backup}.",
     "imported": "Imported {name}.",
 
     "character": "Character",

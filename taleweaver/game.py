@@ -16,7 +16,7 @@ from taleweaver.character import PICTURE_ERRORS, Character, character_exists, de
 from taleweaver.config import Config
 from taleweaver.formats import PNG_SIGNATURE, READ_ERRORS, character_card, fill_names, read_card, read_lore, read_story, write_card
 from taleweaver.memory import LORE_MESSAGES, fold, merge_chapters, prune_facts, story_memory, world_notes
-from taleweaver.story import Story, free_name, is_valid_name, last_played, list_stories, lore_entry, story_exists, story_file, trash_story
+from taleweaver.story import Story, back_up_story, free_name, is_valid_name, last_played, list_stories, lore_entry, story_exists, story_file, trash_story
 from taleweaver.storyteller import OllamaStoryteller, Storyteller
 from taleweaver.texts import FALLBACK, Texts, pick_language
 
@@ -270,9 +270,10 @@ class Game:
         language_code = self._load_story(name).language
         return next((language for language, code in self.config.get('game_options.languages').items() if code == language_code), None)
 
-    def load(self, name: str, language: str) -> None:
+    def load(self, name: str, language: str) -> Optional[str]:
         story = self._load_story(name)
         language_code = self._language_code(language)
+        backup = None
         if story.language != language_code:
             try:
                 story.chat = [self._translate_message(message, story.language, language_code) for message in story.chat]
@@ -281,11 +282,22 @@ class Game:
                 logger.error(f"Failed to translate story {name}: {e}")
                 raise GameError(self._message('error_translation'))
             story.language = language_code
+            if story.chat:
+                backup = self._back_up_story(name)
             story.save(self._stories_dir())
         if not story.character:
             story.character = self._old_story_character()
         self.story = story
         logger.info(f"Loaded story {name}")
+        return backup
+
+    def _back_up_story(self, name: str) -> str:
+        try:
+            # Each machine translation loses a little, so the old one is kept in the trash
+            return back_up_story(self._stories_dir(), self.config.get('application_paths.trash_dir'), name)
+        except OSError as e:
+            logger.error(f"Failed to back up story {name}: {e}")
+            raise GameError(self._message('error_translation'))
 
     def act(self, text: str) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
