@@ -97,7 +97,7 @@ class Game:
     def retry(self) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
         if len(story.messages) < 2:
-            raise GameError(self._message('error_nothing_to_retry'))
+            raise GameError(self._message('error_too_far_back'))
         # The same request again, without the reply it got
         yield from self._reply(story.chat[:-1], story.messages[:-2], story.messages[-2]['content'])
 
@@ -105,7 +105,7 @@ class Game:
         story = self._current_story()
         # Older turns are folded into the memory and can't be taken back out
         if len(story.messages) < 2:
-            raise GameError(self._message('error_nothing_to_undo'))
+            raise GameError(self._message('error_too_far_back'))
         acted = len(story.chat) > 1 and story.chat[-2]['role'] == 'user'
         action = story.chat[-2]['content'] if acted else ''
         story.chat = story.chat[:-2] if acted else story.chat[:-1]

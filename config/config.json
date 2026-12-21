@@ -63,8 +63,7 @@
         "error_story_not_found": "There's no saved story with that name.",
         "error_story_broken": "That story's save file is broken and can't be loaded.",
         "error_no_story": "Start or load a story first.",
-        "error_nothing_to_retry": "There's no reply to retry yet.",
-        "error_nothing_to_undo": "That's as far back as Undo goes, the older part is already in the game master's memory.",
+        "error_too_far_back": "That's as far back as Retry and Undo go, the older part is already in the game master's memory.",
         "error_character_name": "Your character needs a name.",
         "error_translation": "Couldn't translate the story right now, so it's kept in its own language. Try again later."
     }
