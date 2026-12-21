@@ -16,6 +16,7 @@ from loguru import logger
 
 START_PROMPT = 'Begin the story: show where the main character is and what is going on around them.'
 CONTINUE_PROMPT = 'Continue the story with what the world and the other characters do next.'
+QUESTION_PREFIX = 'ai,'
 OLLAMA = 'Ollama'
 # deep-translator has no timeout of its own and can hang on a bad connection
 TRANSLATION_TIMEOUT = 20
@@ -243,7 +244,7 @@ class Game:
     def _with_reminder(self, messages: List[Dict[str, str]]) -> List[Dict[str, str]]:
         request = messages[-1]['content']
         # A question to the game master gets a plain answer, not the story rules
-        if request.lstrip().lower().startswith('ai,'):
+        if request.lstrip().lower().startswith(QUESTION_PREFIX):
             return messages
         reminder = self.config.get('ai_settings.turn_reminder').format(name=self.config.get('character.name'))
         # Only sent, never saved, or the memory would fold it into the story
