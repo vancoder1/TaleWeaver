@@ -33,11 +33,11 @@ class Story:
 
     def save(self, stories_dir: str) -> None:
         os.makedirs(stories_dir, exist_ok=True)
-        write_json(_story_path(stories_dir, self.name), asdict(self))
+        write_json(story_file(stories_dir, self.name), asdict(self))
 
     @classmethod
     def load(cls, stories_dir: str, name: str) -> 'Story':
-        story = cls.read(_story_path(stories_dir, name))
+        story = cls.read(story_file(stories_dir, name))
         # A copy made by hand still has the old name inside, and saves go by the name
         story.name = name
         return story
@@ -65,7 +65,7 @@ def is_valid_name(name: str) -> bool:
 
 
 def story_exists(stories_dir: str, name: str) -> bool:
-    return os.path.exists(_story_path(stories_dir, name))
+    return os.path.exists(story_file(stories_dir, name))
 
 
 def list_stories(stories_dir: str) -> List[str]:
@@ -77,11 +77,7 @@ def list_stories(stories_dir: str) -> List[str]:
 
 
 def last_played(stories_dir: str, name: str) -> float:
-    return os.path.getmtime(_story_path(stories_dir, name))
-
-
-def story_file(stories_dir: str, name: str) -> str:
-    return _story_path(stories_dir, name)
+    return os.path.getmtime(story_file(stories_dir, name))
 
 
 def free_name(stories_dir: str, name: str) -> str:
@@ -98,16 +94,16 @@ def free_name(stories_dir: str, name: str) -> str:
 def back_up_story(stories_dir: str, trash_dir: str, name: str) -> str:
     os.makedirs(trash_dir, exist_ok=True)
     backup = free_name(trash_dir, name)
-    shutil.copyfile(_story_path(stories_dir, name), _story_path(trash_dir, backup))
+    shutil.copyfile(story_file(stories_dir, name), story_file(trash_dir, backup))
     return backup
 
 
 def trash_story(stories_dir: str, trash_dir: str, name: str) -> None:
     os.makedirs(trash_dir, exist_ok=True)
-    os.replace(_story_path(stories_dir, name), _story_path(trash_dir, free_name(trash_dir, name)))
+    os.replace(story_file(stories_dir, name), story_file(trash_dir, free_name(trash_dir, name)))
 
 
-def _story_path(stories_dir: str, name: str) -> str:
+def story_file(stories_dir: str, name: str) -> str:
     return os.path.join(stories_dir, f"{name}.json")
 
 

@@ -78,7 +78,7 @@ You don't need Python, Git or anything else. The start script installs what is m
 
 7. **Bring stories from other apps**: **Import a story or a card** in the **Library** takes TaleWeaver saves, character cards (the PNG pictures with a character inside, JSON and CHARX, like the ones on chub.ai), SillyTavern chats (`.jsonl`), KoboldAI saves and NovelAI scenarios. A card becomes a story with that character in it, and you still play your own. **Import world notes** in **Memory** adds SillyTavern World Info, NovelAI lorebooks and AI Dungeon story cards to the story, and **Import a card** in **Characters** makes a card your character. **Download card** saves your character as a card other apps can open.
 
-6. **Update TaleWeaver**: run `update_windows.bat`, `update_macos.command` or `bash update.sh`. It uses git if you cloned, or downloads the latest version from GitHub if you didn't. Your stories and settings are kept, and the next start installs any new requirements.
+8. **Update TaleWeaver**: run `update_windows.bat`, `update_macos.command` or `bash update.sh`. It uses git if you cloned, or downloads the latest version from GitHub if you didn't. Your stories and settings are kept, and the next start installs any new requirements.
 
 ## 🛠️ Development
 
@@ -112,7 +112,7 @@ Contributions are welcome! If you have ideas, suggestions, or bug reports, feel 
 
 ## 📜 License
 
-This project is licensed under the [MIT License](LICENSE).
+This project is licensed under the [Apache License 2.0](LICENSE).
 
 ## 🙏 Acknowledgements
 

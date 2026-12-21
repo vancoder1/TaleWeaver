@@ -81,14 +81,24 @@ def _story_chat(game: Game) -> gr.Chatbot:
 
 def _with_setting(game: Game, chat: List[Any]) -> List[Any]:
     # Gradio's Retry and Undo need a player line before the opening reply
-    return [{'role': 'user', 'content': game.story.setting.strip() or game.story.name}] + [_bold_dialogue(message) for message in chat]
+    opening = {'role': 'user', 'content': game.story.setting.strip() or game.story.name}
+    # The last reply can still be coming in, it's new text every time
+    return [opening] + [_bold_dialogue(message, _bold_cached) for message in chat[:-1]] + [_bold_dialogue(message, _bold) for message in chat[-1:]]
 
 
-def _bold_dialogue(message: Dict[str, Any]) -> Dict[str, Any]:
+def _bold_dialogue(message: Dict[str, Any], bold: Callable[[str], str]) -> Dict[str, Any]:
     if message['role'] != 'assistant':
         return message
+    return {**message, 'content': bold(message['content'])}
+
+
+def _bold(text: str) -> str:
     # A tag, as Markdown's ** isn't bold next to a letter, like in Chinese and Korean
-    return {**message, 'content': re.sub(f'({DIALOGUE})', r'<strong>\1</strong>', message['content'])}
+    return re.sub(f'({DIALOGUE})', r'<strong>\1</strong>', text)
+
+
+# Every piece of a reply redraws the whole story, the old turns don't change
+_bold_cached = functools.lru_cache(maxsize=4096)(_bold)
 
 
 def _unbold_dialogue(text: str) -> str:
@@ -140,7 +150,8 @@ def build_ui(game: Game) -> gr.Blocks:
             setattr(component, prop, game.text(key))
         return component
 
-    with gr.Blocks(theme=THEME, css_paths=CSS_PATH, title='TaleWeaver') as ui:
+    # No usage reports to Gradio
+    with gr.Blocks(theme=THEME, css_paths=CSS_PATH, title='TaleWeaver', analytics_enabled=False) as ui:
         gr.Markdown('# TaleWeaver', elem_id='logo')
         with gr.Tabs() as tabs:
             with say(gr.Tab('', id='play'), label='tab_story'):
@@ -401,9 +412,6 @@ def build_ui(game: Game) -> gr.Blocks:
             return (gr.Dropdown(choices=game.characters(), value=name.strip()), gr.Dropdown(choices=game.characters(), value=name.strip()),
                     _story_title(game), gr.DownloadButton(value=game.export_character(name.strip()), visible=True))
 
-        def ask_to_delete_character() -> Any:
-            return gr.Button(visible=False), gr.Button(visible=True)
-
         @_show_errors
         def delete_character(name: str) -> Any:
             game.delete_character(name)
@@ -466,14 +474,14 @@ def build_ui(game: Game) -> gr.Blocks:
         import_character_button.upload(import_character, import_character_button, [characters, play_as])
         new_character_button.click(new_character, None, [characters, picture, character_name, backstory], queue=False)
         save_character_button.click(save_character, [character_name, backstory, picture], [characters, play_as, story_title, download_card])
-        delete_character_button.click(ask_to_delete_character, None, [delete_character_button, confirm_delete_character_button], queue=False)
+        delete_character_button.click(ask_to_delete, None, [delete_character_button, confirm_delete_character_button], queue=False)
         confirm_delete_character_button.click(delete_character, characters, [characters, play_as])
         # Switching provider shows its saved address, key and model, saving picks it
         provider.change(show_provider, provider, [base_url, api_key, model])
         model.change(describe_model, [provider, model], model)
         save_ai_button.click(save_ai_settings, [provider, base_url, api_key, model, system_prompt])
         ui.load(lambda: game.config.get('ai_settings.provider'), None, provider)
-        ui.load(lambda: gr.Dropdown(choices=game.list_stories()), None, saved_stories)
+        ui.load(show_stories, None, saved_stories)
         ui.load(show_characters, [characters, play_as], [characters, play_as])
         relabeled = [component for component, _ in translated] + [language, interface_language, story_title, chat, lore, idea]
         idea.input(use_idea, idea, [story_name, setting])
