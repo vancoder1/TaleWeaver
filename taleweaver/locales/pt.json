@@ -65,6 +65,7 @@
     "idea_6_setting": "Um caravançarai na Rota da Seda, 1271. Mercadores, espiões e peregrinos dividem o mesmo pátio esta noite, e ao amanhecer um deles foi encontrado morto com uma carta lacrada do Cã na manga.",
     "story_info": "Última vez jogada em {date}, {replies} respostas",
     "story_trashed": "{name} agora está em data/trash.",
+    "story_translated": "{name} já está traduzida. A versão anterior está em data/trash.",
     "imported": "Importado: {name}.",
 
     "character": "Personagem",

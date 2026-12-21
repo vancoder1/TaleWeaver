@@ -65,6 +65,7 @@
     "idea_6_setting": "1271年、シルクロード沿いのキャラバンサライ。今夜、商人、スパイ、巡礼者が同じ中庭に泊まり合わせ、そのうちの一人が夜明けに死体で見つかりました。袖にはハンの封印された手紙が入っていました。",
     "story_info": "最終プレイ {date}、返信 {replies} 件",
     "story_trashed": "{name} を data/trash に移しました。",
+    "story_translated": "{name} を翻訳しました。元の版は data/trash にあります。",
     "imported": "{name} を読み込みました。",
 
     "character": "キャラクター",

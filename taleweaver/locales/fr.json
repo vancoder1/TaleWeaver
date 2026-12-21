@@ -65,6 +65,7 @@
     "idea_6_setting": "Un caravansérail sur la route de la soie, 1271. Marchands, espions et pèlerins partagent la même cour ce soir, et l'un d'eux a été retrouvé mort à l'aube avec une lettre scellée du Khan dans la manche.",
     "story_info": "Dernière partie le {date}, {replies} réponses",
     "story_trashed": "{name} est maintenant dans data/trash.",
+    "story_translated": "{name} est traduite. La version d'avant est dans data/trash.",
     "imported": "Importé : {name}.",
 
     "character": "Personnage",
