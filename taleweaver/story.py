@@ -38,7 +38,10 @@ class Story:
 
     @classmethod
     def load(cls, stories_dir: str, name: str) -> 'Story':
-        return cls.read(_story_path(stories_dir, name))
+        story = cls.read(_story_path(stories_dir, name))
+        # A copy made by hand still has the old name inside, and saves go by the name
+        story.name = name
+        return story
 
     @classmethod
     def read(cls, path: str) -> 'Story':
