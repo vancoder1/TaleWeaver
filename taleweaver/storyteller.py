@@ -1,4 +1,5 @@
-from typing import Any, Dict, List, Optional
+import json
+from typing import Any, Dict, Iterator, List, Optional
 
 import requests
 from openai import OpenAI
@@ -25,6 +26,18 @@ class Storyteller:
         # Some free providers answer with no choices at all, the game treats it as empty
         return response.choices[0].message.content if response.choices else ''
 
+    def stream(self, system_prompt: str, messages: List[Dict[str, str]]) -> Iterator[str]:
+        # Closing it on Stop hangs up, so the provider stops writing too
+        with self.client.chat.completions.create(
+            model=self.model,
+            messages=[{'role': 'system', 'content': system_prompt}, *messages],
+            stream=True,
+        ) as response:
+            for chunk in response:
+                # Some providers end with a chunk that has no choices, only the usage
+                if chunk.choices and chunk.choices[0].delta.content:
+                    yield chunk.choices[0].delta.content
+
 
 class OllamaStoryteller:
     def __init__(self, base_url: str, model: str, options: Dict[str, Any]):
@@ -33,16 +46,33 @@ class OllamaStoryteller:
         self.options = options
 
     def tell(self, system_prompt: str, messages: List[Dict[str, str]], schema: Optional[Dict[str, Any]] = None) -> str:
-        body = {
-            'model': self.model,
-            'messages': [{'role': 'system', 'content': system_prompt}, *messages],
-            'stream': False,
-            'think': False,
-            'options': self.options,
-        }
+        body = self._request_body(system_prompt, messages, False)
         if schema:
             body['format'] = schema
-        # Ollama's OpenAI API ignores num_ctx and quietly cuts long stories short
         response = requests.post(f"{self.base_url}/api/chat", timeout=OLLAMA_TIMEOUT, json=body)
         response.raise_for_status()
         return response.json()['message']['content']
+
+    def stream(self, system_prompt: str, messages: List[Dict[str, str]]) -> Iterator[str]:
+        body = self._request_body(system_prompt, messages, True)
+        # Closing it on Stop hangs up, and Ollama stops the model when it sees that
+        with requests.post(f"{self.base_url}/api/chat", timeout=OLLAMA_TIMEOUT, json=body, stream=True) as response:
+            response.raise_for_status()
+            for line in response.iter_lines():
+                if not line:
+                    continue
+                chunk = json.loads(line)
+                # Ollama reports a crash halfway through, like running out of memory, as a line of its own
+                if 'error' in chunk:
+                    raise requests.RequestException(chunk['error'])
+                yield chunk['message']['content']
+
+    def _request_body(self, system_prompt: str, messages: List[Dict[str, str]], stream: bool) -> Dict[str, Any]:
+        # Ollama's OpenAI API ignores num_ctx and quietly cuts long stories short
+        return {
+            'model': self.model,
+            'messages': [{'role': 'system', 'content': system_prompt}, *messages],
+            'stream': stream,
+            'think': False,
+            'options': self.options,
+        }
