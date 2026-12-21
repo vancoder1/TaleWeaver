@@ -134,7 +134,7 @@ def build_ui(game: Game) -> gr.Blocks:
                 provider = gr.Dropdown(label='Provider', choices=game.providers(), value=None)
                 base_url = gr.Textbox(label='Server address')
                 api_key = gr.Textbox(label='API key', type='password')
-                # Any other model can be typed in too
+                # Any other model can be typed in too, so the choices are the names themselves
                 model = gr.Dropdown(label='Model', choices=[], allow_custom_value=True)
                 system_prompt = gr.Textbox(label='Game master prompt', lines=8, value=lambda: game.config.get('ai_settings.system_prompt'))
                 save_ai_button = gr.Button('Save AI settings', variant='primary')
@@ -212,7 +212,10 @@ def build_ui(game: Game) -> gr.Blocks:
             # The key itself never goes to the browser, only whether there is one
             address, _, model_name = game.provider_settings(name)
             return (address, gr.Textbox(value='', placeholder=_key_placeholder(game, name)),
-                    gr.Dropdown(choices=game.models(name), value=model_name))
+                    gr.Dropdown(choices=game.models(name), value=model_name, info=game.model_description(name, model_name)))
+
+        def describe_model(name: str, model_name: str) -> Any:
+            return gr.Dropdown(info=game.model_description(name, model_name))
 
         @_show_errors
         def save_ai_settings(name: str, address: str, key: str, model_name: str, prompt: str) -> None:
@@ -246,6 +249,7 @@ def build_ui(game: Game) -> gr.Blocks:
         save_character_button.click(save_character, [character_name, backstory], story_title)
         # Switching provider shows its saved address, key and model, saving picks it
         provider.change(show_provider, provider, [base_url, api_key, model])
+        model.change(describe_model, [provider, model], model)
         save_ai_button.click(save_ai_settings, [provider, base_url, api_key, model, system_prompt])
         ui.load(lambda: game.config.get('ai_settings.provider'), None, provider)
         ui.load(lambda: _story_chat(game), None, chat)
