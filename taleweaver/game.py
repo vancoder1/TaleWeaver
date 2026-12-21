@@ -94,6 +94,46 @@ class Game:
         self._fold_old_messages()
         yield from self._reply(story.chat, story.messages, CONTINUE_PROMPT)
 
+    def retry(self) -> Iterator[List[Dict[str, str]]]:
+        story = self._current_story()
+        if len(story.messages) < 2:
+            raise GameError(self._message('error_too_far_back'))
+        # The same request again, without the reply it got
+        yield from self._reply(story.chat[:-1], story.messages[:-2], story.messages[-2]['content'])
+
+    def undo(self) -> str:
+        story = self._current_story()
+        # Older turns are folded into the memory and can't be taken back out
+        if len(story.messages) < 2:
+            raise GameError(self._message('error_too_far_back'))
+        acted = len(story.chat) > 1 and story.chat[-2]['role'] == 'user'
+        action = story.chat[-2]['content'] if acted else ''
+        story.chat = story.chat[:-2] if acted else story.chat[:-1]
+        story.messages = story.messages[:-2]
+        story.save(self._stories_dir())
+        return action
+
+    def edit(self, index: int, text: str) -> None:
+        story = self._current_story()
+        # Gradio sends every message of the edited group, most of them unchanged
+        if not text.strip() or text == story.chat[index]['content']:
+            return
+        story.chat[index] = {'role': story.chat[index]['role'], 'content': text}
+        # The game master only reads recent turns, older ones are in the memory
+        message_index = self._message_index(index)
+        if message_index is not None:
+            story.messages[message_index] = {'role': story.chat[index]['role'], 'content': self._translate(text, story.language, 'en')}
+        story.save(self._stories_dir())
+
+    def edit_setting(self, setting: str) -> None:
+        story = self._current_story()
+        if not setting.strip():
+            return
+        story.setting = setting
+        # A new story is only saved with its first reply
+        if story.chat:
+            story.save(self._stories_dir())
+
     def save_character(self, name: str, backstory: str) -> None:
         if not name.strip():
             raise GameError(self._message('error_character_name'))
@@ -190,6 +230,15 @@ class Game:
                 f"Setting: {story.setting}\n"
                 f"Main character: {self.config.get('character.name')}. {self.config.get('character.backstory')}\n"
                 f"{story_memory(story.facts, story.chapters)}")
+
+    def _message_index(self, chat_index: int) -> Optional[int]:
+        story = self._current_story()
+        message_index = len(story.messages) - 1
+        # From the end, the chat has no line for Continue's request
+        for index in range(len(story.chat) - 1, chat_index, -1):
+            continued = story.chat[index]['role'] == 'assistant' and (index == 0 or story.chat[index - 1]['role'] != 'user')
+            message_index -= 2 if continued else 1
+        return message_index if message_index >= 0 else None
 
     def _translate(self, text: str, source: str, target: str) -> str:
         try:

@@ -64,8 +64,33 @@ button[role="tab"][aria-selected="true"] {
     --chatbot-text-size: 1.125rem;
 }
 
-/* Its only button is Clear, which empties the screen but not the save */
-#story .icon-button-wrapper {
+/* The top button is Clear, which empties the screen but not the save */
+#story .icon-button-wrapper.top-panel {
+    display: none;
+}
+
+/* Only the last reply's buttons show, the rest on hover, or it gets busy */
+#story .message-buttons {
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+
+#story .message-row:last-child .message-buttons:last-child,
+#story .message:hover + .message-buttons,
+#story .message-buttons:hover,
+#story .message-buttons:focus-within {
+    opacity: 1;
+}
+
+/* A phone has no hover, so there they always show */
+@media (hover: none) {
+    #story .message-buttons {
+        opacity: 1;
+    }
+}
+
+/* Retry and Undo only under the last reply, by place as their labels get translated */
+#story .message-row:last-child .message-buttons:not(:last-child) button:nth-child(-n+2) {
     display: none;
 }
 
