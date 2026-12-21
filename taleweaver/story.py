@@ -4,6 +4,8 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List
 
+from taleweaver.config import write_json
+
 # The name becomes a file name, so no slashes, dots or other surprises
 STORY_NAME = re.compile(r'[\w -]{1,50}')
 
@@ -30,15 +32,14 @@ class Story:
 
     def save(self, stories_dir: str) -> None:
         os.makedirs(stories_dir, exist_ok=True)
-        path = _story_path(stories_dir, self.name)
-        # Write next to it and swap, so the Library never reads a half-written save
-        with open(f"{path}.tmp", 'w', encoding='utf-8') as f:
-            json.dump(asdict(self), f, indent=4, ensure_ascii=False)
-        os.replace(f"{path}.tmp", path)
+        write_json(_story_path(stories_dir, self.name), asdict(self))
 
     @classmethod
     def load(cls, stories_dir: str, name: str) -> 'Story':
-        return cls.read(_story_path(stories_dir, name))
+        story = cls.read(_story_path(stories_dir, name))
+        # A copy made by hand still has the old name inside, and saves go by the name
+        story.name = name
+        return story
 
     @classmethod
     def read(cls, path: str) -> 'Story':

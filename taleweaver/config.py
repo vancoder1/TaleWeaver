@@ -1,5 +1,6 @@
 import json
 import os
+import time
 from typing import Any, Dict
 
 from loguru import logger
@@ -7,6 +8,9 @@ from loguru import logger
 DEFAULTS_PATH = 'config/config.json'
 # Everything changed in the UI goes here, it's git-ignored so keys never get pushed
 SETTINGS_PATH = 'config/settings.json'
+# OneDrive or an antivirus can hold a file for a moment, this waits about a second
+SAVE_TRIES = 5
+SAVE_WAIT = 0.25
 
 
 class Config:
@@ -35,8 +39,23 @@ class Config:
         for part in parents:
             section = section.setdefault(part, {})
         section[last] = value
-        with open(self.settings_path, 'w', encoding='utf-8') as f:
-            json.dump(self.settings, f, indent=4, ensure_ascii=False)
+        write_json(self.settings_path, self.settings)
+
+
+def write_json(path: str, data: Dict[str, Any]) -> None:
+    # Write next to it and swap, so a crash never leaves half a file
+    with open(f"{path}.tmp", 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=4, ensure_ascii=False)
+        # On disk before the swap, or a power cut can leave the new file empty
+        f.flush()
+        os.fsync(f.fileno())
+    for _ in range(SAVE_TRIES - 1):
+        try:
+            os.replace(f"{path}.tmp", path)
+            return
+        except PermissionError:
+            time.sleep(SAVE_WAIT)
+    os.replace(f"{path}.tmp", path)
 
 
 def _find(data: Dict[str, Any], key: str) -> Any:
