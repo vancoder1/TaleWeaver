@@ -1,6 +1,7 @@
 import functools
 import os
 import re
+import time
 from typing import Any, Callable, Iterator, List
 
 import gradio as gr
@@ -34,6 +35,7 @@ KEY_NOT_NEEDED = 'Not needed for Ollama'
 ACTION_PLACEHOLDER = 'What do you do? Put what you say in "quotes"'
 ACTION_HINT = 'Enter on an empty line continues the story. Start with "AI," to ask the game master something outside the story.'
 EMPTY_STORY = 'Start a new story or load a saved one in the Library.'
+SETTING_PREVIEW = 300
 # Story names can have underscores, which Markdown would turn into italics
 MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
 
@@ -86,6 +88,13 @@ def _key_placeholder(game: Game, provider: str) -> str:
     return KEY_SAVED if game.has_key(provider) else KEY_MISSING
 
 
+def _story_info(game: Game, name: str) -> str:
+    setting, replies, played = game.story_info(name)
+    preview = setting.strip()[:SETTING_PREVIEW] + ('...' if len(setting.strip()) > SETTING_PREVIEW else '')
+    played = time.strftime('%d %b %Y, %H:%M', time.localtime(played))
+    return f"Last played {played}, {replies} replies\n\n{_escape_markdown(preview)}"
+
+
 def _escape_markdown(text: str) -> str:
     return MARKDOWN_SPECIAL.sub(r'\\\1', text)
 
@@ -119,11 +128,24 @@ def build_ui(game: Game) -> gr.Blocks:
                 with gr.Row():
                     with gr.Column(min_width=260):
                         saved_stories = gr.Dropdown(label='Saved story', choices=game.list_stories(), value=None)
-                        load_button = gr.Button('Load')
+                        story_info = gr.Markdown(elem_id='story-info')
+                        load_button = gr.Button('Load', variant='primary')
+                        with gr.Row():
+                            duplicate_button = gr.Button('Duplicate', size='sm', min_width=80)
+                            delete_button = gr.Button('Delete', size='sm', min_width=80)
+                        # Deleting takes a second click, the story goes to data/trash
+                        confirm_delete_button = gr.Button('Yes, move it to the trash', variant='stop', size='sm', visible=False)
+                        with gr.Accordion('Rename and download', open=False):
+                            new_name = gr.Textbox(label='New name', max_lines=1)
+                            rename_button = gr.Button('Rename', size='sm')
+                            with gr.Row():
+                                download_save = gr.DownloadButton('Download save', size='sm', min_width=80)
+                                download_text = gr.DownloadButton('Download as text', size='sm', min_width=80)
                     with gr.Column(min_width=260):
                         story_name = gr.Textbox(label='Story name', placeholder='The Lost Crown', max_lines=1)
                         setting = gr.Textbox(label='Setting', lines=4, placeholder='A medieval kingdom on the edge of war...')
                         start_button = gr.Button('Start a new story', variant='primary')
+                        import_button = gr.UploadButton('Import a story', file_types=['.json'], size='sm')
 
             with gr.Tab('Character', id='character'):
                 character_name = gr.Textbox(label='Character name', value=lambda: game.config.get('character.name'))
@@ -147,16 +169,46 @@ def build_ui(game: Game) -> gr.Blocks:
         def show_stories() -> Any:
             return gr.Dropdown(choices=game.list_stories())
 
+        def pick_story(name: str) -> Any:
+            return gr.Dropdown(choices=game.list_stories(), value=name)
+
         @_show_errors
         def load(name: str, story_language: str) -> Any:
             game.load(name, story_language)
             return _story_chat(game), _story_title(game), gr.Tabs(selected='play')
 
         @_show_errors
-        def show_story_language(name: str) -> Any:
+        def show_story(name: str) -> Any:
+            delete_buttons = gr.Button(visible=True), gr.Button(visible=False)
             if not name:
-                return gr.skip()
-            return game.story_language(name) or gr.skip()
+                return gr.skip(), '', '', None, None, *delete_buttons
+            # Picking a story only shows its language, translating waits for Load
+            return (game.story_language(name) or gr.skip(), _story_info(game, name), name,
+                    game.export_story(name), game.export_text(name), *delete_buttons)
+
+        def ask_to_delete() -> Any:
+            return gr.Button(visible=False), gr.Button(visible=True)
+
+        @_show_errors
+        def delete_story(name: str) -> Any:
+            game.delete_story(name)
+            gr.Info(f"{name} is in data/trash now.")
+            return gr.Dropdown(choices=game.list_stories(), value=None), _story_chat(game), _story_title(game)
+
+        @_show_errors
+        def rename_story(name: str, renamed: str) -> Any:
+            game.rename_story(name, renamed)
+            return pick_story(renamed.strip()), _story_title(game)
+
+        @_show_errors
+        def duplicate_story(name: str) -> Any:
+            return pick_story(game.duplicate_story(name))
+
+        @_show_errors
+        def import_story(path: str) -> Any:
+            name = game.import_story(path)
+            gr.Info(f"Imported {name}.")
+            return pick_story(name)
 
         def act(text: str) -> Any:
             if not text.strip():
@@ -243,8 +295,16 @@ def build_ui(game: Game) -> gr.Blocks:
         chat.edit(edit, None, chat, concurrency_id='story')
         # A new story is only saved with its first reply, which can come from Continue or Act
         library_tab.select(show_stories, None, saved_stories)
-        # Picking a story only shows its language, translating waits for Load
-        saved_stories.change(show_story_language, saved_stories, language)
+        story_outputs = [language, story_info, new_name, download_save, download_text, delete_button, confirm_delete_button]
+        saved_stories.change(show_story, saved_stories, story_outputs)
+        # The downloads are copies made when the story was picked, so make them again after playing
+        library_tab.select(show_story, saved_stories, story_outputs)
+        delete_button.click(ask_to_delete, None, [delete_button, confirm_delete_button], queue=False)
+        confirm_delete_button.click(delete_story, saved_stories, [saved_stories, chat, story_title], concurrency_id='story')
+        rename_button.click(rename_story, [saved_stories, new_name], [saved_stories, story_title], concurrency_id='story')
+        new_name.submit(rename_story, [saved_stories, new_name], [saved_stories, story_title], concurrency_id='story')
+        duplicate_button.click(duplicate_story, saved_stories, saved_stories)
+        import_button.upload(import_story, import_button, saved_stories)
         load_button.click(load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story')
         save_character_button.click(save_character, [character_name, backstory], story_title)
         # Switching provider shows its saved address, key and model, saving picks it

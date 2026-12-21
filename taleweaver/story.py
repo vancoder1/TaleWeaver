@@ -24,12 +24,19 @@ class Story:
 
     def save(self, stories_dir: str) -> None:
         os.makedirs(stories_dir, exist_ok=True)
-        with open(_story_path(stories_dir, self.name), 'w', encoding='utf-8') as f:
+        path = _story_path(stories_dir, self.name)
+        # Write next to it and swap, so the Library never reads a half-written save
+        with open(f"{path}.tmp", 'w', encoding='utf-8') as f:
             json.dump(asdict(self), f, indent=4, ensure_ascii=False)
+        os.replace(f"{path}.tmp", path)
 
     @classmethod
     def load(cls, stories_dir: str, name: str) -> 'Story':
-        with open(_story_path(stories_dir, name), 'r', encoding='utf-8') as f:
+        return cls.read(_story_path(stories_dir, name))
+
+    @classmethod
+    def read(cls, path: str) -> 'Story':
+        with open(path, 'r', encoding='utf-8') as f:
             data = json.load(f)
         # Saves from before the story bible had one summary, it becomes the first chapter
         if 'summary' in data:
@@ -49,7 +56,33 @@ def story_exists(stories_dir: str, name: str) -> bool:
 def list_stories(stories_dir: str) -> List[str]:
     if not os.path.isdir(stories_dir):
         return []
-    return sorted(file[:-5] for file in os.listdir(stories_dir) if file.endswith('.json'))
+    names = [file[:-5] for file in os.listdir(stories_dir) if file.endswith('.json')]
+    # The last played first, every turn saves the file
+    return sorted(names, key=lambda name: last_played(stories_dir, name), reverse=True)
+
+
+def last_played(stories_dir: str, name: str) -> float:
+    return os.path.getmtime(_story_path(stories_dir, name))
+
+
+def story_file(stories_dir: str, name: str) -> str:
+    return _story_path(stories_dir, name)
+
+
+def free_name(stories_dir: str, name: str) -> str:
+    # Cut first, so the number still fits in the 50 letters
+    name = name[:44].strip()
+    taken = name
+    number = 2
+    while story_exists(stories_dir, taken):
+        taken = f"{name} {number}"
+        number += 1
+    return taken
+
+
+def trash_story(stories_dir: str, trash_dir: str, name: str) -> None:
+    os.makedirs(trash_dir, exist_ok=True)
+    os.replace(_story_path(stories_dir, name), _story_path(trash_dir, free_name(trash_dir, name)))
 
 
 def _story_path(stories_dir: str, name: str) -> str:
