@@ -12,6 +12,7 @@
                 "model": "huihui_ai/qwen3.5-abliterated:9b",
                 "models": {
                     "huihui_ai/qwen3.5-abliterated:9b": "Qwen 3.5 9B uncensored, needs 8 GB of video memory",
+                    "igorls/gemma-4-12B-it-heretic-GGUF": "Gemma 4 12B uncensored, writes better but runs slower on 8 GB of video memory",
                     "huihui_ai/qwen3.5-abliterated:4B": "Qwen 3.5 4B uncensored, for 4 GB of video memory"
                 },
                 "options": {
@@ -30,7 +31,7 @@
                 "models": {
                     "gemma-4-26b-a4b-it": "Gemma 4 26B, fast and follows the rules best",
                     "gemma-4-31b-it": "Gemma 4 31B, often busy and slow",
-                    "gemini-3.1-flash-lite": "Gemini 3.1 Flash-Lite, fastest, stricter about violence"
+                    "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite, fastest, stricter about violence"
                 },
                 "extra_body": {
                     "gemma-4-31b-it": {"extra_body": {"google": {"thinking_config": {"thinking_level": "minimal"}}}},
