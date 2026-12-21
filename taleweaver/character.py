@@ -10,6 +10,8 @@ from taleweaver.story import is_valid_name
 
 # Big enough for a card's picture, small enough to stay quick in the browser
 PICTURE_SIZE = (512, 768)
+# What a broken picture can raise, a huge one is refused before it's read
+PICTURE_ERRORS = (OSError, ValueError, Image.DecompressionBombError)
 
 
 @dataclass
