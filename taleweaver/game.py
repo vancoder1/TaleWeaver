@@ -1,3 +1,4 @@
+import re
 import threading
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 
@@ -13,11 +14,15 @@ from taleweaver.storyteller import OllamaStoryteller, Storyteller
 
 from loguru import logger
 
-CONTINUE_PROMPT = 'Continue the story.'
+START_PROMPT = 'Begin the story: tell the main character, as "you", where they are and what is going on around them.'
+CONTINUE_PROMPT = 'Continue the story with what the world and the other characters do next.'
+QUESTION_PREFIX = 'ai,'
 OLLAMA = 'Ollama'
 # deep-translator has no timeout of its own and can hang on a bad connection
 TRANSLATION_TIMEOUT = 20
 TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError)
+# Up to the last full sentence, with the quotes or bold that close it
+FULL_SENTENCES = re.compile(r'.*[.!?…]["”’*_)\]]*(?=\s|$)', re.DOTALL)
 
 
 class GameError(Exception):
@@ -34,7 +39,8 @@ class Game:
         provider = self.config.get('ai_settings.provider')
         base_url, api_key, model = self.provider_settings(provider)
         if provider == OLLAMA:
-            return OllamaStoryteller(base_url, model, self._provider_setting(provider, 'options'))
+            options = self._provider_setting(provider, 'options')
+            return OllamaStoryteller(base_url, model, options, self._provider_setting(provider, 'reply_tokens'))
         return Storyteller(base_url, api_key, model)
 
     def providers(self) -> List[str]:
@@ -92,7 +98,8 @@ class Game:
     def continue_story(self) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
         self._fold_old_messages()
-        yield from self._reply(story.chat, story.messages, CONTINUE_PROMPT)
+        request = CONTINUE_PROMPT if story.chat else START_PROMPT
+        yield from self._reply(story.chat, story.messages, request)
 
     def retry(self) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
@@ -167,6 +174,8 @@ class Game:
         for reply in self._tell(messages):
             # Other languages wait for the translation, but still yield so Stop can cut in
             yield chat + [{'role': 'assistant', 'content': reply}] if story.language == 'en' else chat
+        if self.storyteller.cut_off:
+            reply = _trim_unfinished(reply)
         # Only now, so a failed or stopped reply leaves the story as it was
         story.messages = messages + [{'role': 'assistant', 'content': reply}]
         story.chat = chat + [{'role': 'assistant', 'content': self._translate(reply, 'en', story.language)}]
@@ -176,7 +185,7 @@ class Game:
     def _tell(self, messages: List[Dict[str, str]]) -> Iterator[str]:
         reply = ''
         try:
-            for piece in self.storyteller.stream(self._system_prompt(), messages):
+            for piece in self.storyteller.stream(self._system_prompt(), self._with_reminder(messages)):
                 reply += piece
                 yield reply
         except (openai.AuthenticationError, openai.PermissionDeniedError) as e:
@@ -226,10 +235,20 @@ class Game:
 
     def _system_prompt(self) -> str:
         story = self._current_story()
-        return (f"{self.config.get('ai_settings.system_prompt')}\n"
-                f"Setting: {story.setting}\n"
+        # The rules go last, small models follow what's closest to their reply
+        return (f"Setting: {story.setting}\n"
                 f"Main character: {self.config.get('character.name')}. {self.config.get('character.backstory')}\n"
-                f"{story_memory(story.facts, story.chapters)}")
+                f"{story_memory(story.facts, story.chapters)}\n\n"
+                f"{self.config.get('ai_settings.system_prompt')}")
+
+    def _with_reminder(self, messages: List[Dict[str, str]]) -> List[Dict[str, str]]:
+        request = messages[-1]['content']
+        # A question to the game master gets a plain answer, not the story rules
+        if request.lstrip().lower().startswith(QUESTION_PREFIX):
+            return messages
+        reminder = self.config.get('ai_settings.turn_reminder').format(name=self.config.get('character.name'))
+        # Only sent, never saved, or the memory would fold it into the story
+        return messages[:-1] + [{'role': 'user', 'content': f"{request}\n{reminder}"}]
 
     def _message_index(self, chat_index: int) -> Optional[int]:
         story = self._current_story()
@@ -286,6 +305,11 @@ class Game:
 
     def _message(self, key: str) -> str:
         return self.config.get(f'user_messages.{key}')
+
+
+def _trim_unfinished(reply: str) -> str:
+    full = FULL_SENTENCES.match(reply.rstrip())
+    return full.group(0) if full else reply
 
 
 def _call_with_timeout(function: Callable[[], Any], timeout: float) -> Any:
