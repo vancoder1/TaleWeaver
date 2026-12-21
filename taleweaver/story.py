@@ -15,6 +15,8 @@ class Story:
     language: str
     # Who the player plays, kept with the story so other characters don't mix in
     character: Dict[str, str] = field(default_factory=dict)
+    # The player's own note for the game master, sent with every turn
+    note: str = ''
     # The story bible, short sentences about the world as it is now
     facts: List[str] = field(default_factory=list)
     # What happened so far, oldest first, the oldest get merged to keep it short

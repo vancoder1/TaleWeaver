@@ -2,7 +2,7 @@ import functools
 import os
 import re
 import time
-from typing import Any, Callable, Iterator, List, Optional
+from typing import Any, Callable, Iterator, List, Optional, Tuple
 
 import gradio as gr
 
@@ -36,6 +36,9 @@ ACTION_PLACEHOLDER = 'What do you do? Put what you say in "quotes"'
 ACTION_HINT = 'Enter on an empty line continues the story. Start with "AI," to ask the game master something outside the story.'
 EMPTY_STORY = 'Start a new story or load a saved one in the Library.'
 SETTING_PREVIEW = 300
+MEMORY_HINT = ('The game master folds older turns into these chapters and facts as the story goes on, '
+               'and writes them in English. Fix anything it got wrong, like someone who died coming back.')
+NOTE_PLACEHOLDER = 'Keep it grim and slow. Lord Varn is lying about the war.'
 CHARACTER_HINT = 'Saving under a new name makes a new character. A story keeps the character it was started with.'
 # Story names can have underscores, which Markdown would turn into italics
 MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
@@ -83,6 +86,11 @@ def _with_setting(game: Game, chat: List[Any]) -> List[Any]:
     return [{'role': 'user', 'content': game.story.setting.strip() or game.story.name}] + chat
 
 
+def _memory_texts(game: Game) -> Tuple[str, str, str]:
+    note, facts, chapters = game.memory()
+    return note, '\n'.join(facts), '\n\n'.join(chapters)
+
+
 def _key_placeholder(game: Game, provider: str) -> str:
     if provider == OLLAMA:
         return KEY_NOT_NEEDED
@@ -123,6 +131,14 @@ def build_ui(game: Game) -> gr.Blocks:
                     stop_button = gr.Button('Stop', scale=0, min_width=80, visible=False)
                     continue_button = gr.Button('Continue', scale=0, min_width=80)
                 gr.Markdown(ACTION_HINT, elem_id='hint')
+
+            with gr.Tab('Memory', id='memory') as memory_tab:
+                gr.Markdown(MEMORY_HINT, elem_id='memory-hint')
+                note = gr.Textbox(label='Note for the game master', info='Sent with every turn of this story.', lines=2,
+                                  placeholder=NOTE_PLACEHOLDER)
+                facts = gr.Textbox(label='Story facts', info='One per line.', lines=8)
+                chapters = gr.Textbox(label='Chapters', info='What happened so far, a blank line between chapters.', lines=8)
+                save_memory_button = gr.Button('Save memory', variant='primary')
 
             with gr.Tab('Library', id='library') as library_tab:
                 language = gr.Dropdown(label='Language', choices=languages, value=languages[0])
@@ -198,6 +214,17 @@ def build_ui(game: Game) -> gr.Blocks:
             # Picking a story only shows its language, translating waits for Load
             return (game.story_language(name) or gr.skip(), _story_info(game, name), name,
                     game.export_story(name), game.export_text(name), *delete_buttons)
+
+        def show_memory() -> Any:
+            # Nothing to edit until a story is loaded
+            texts = _memory_texts(game) if game.story else ('', '', '')
+            return [gr.Textbox(value=text, interactive=bool(game.story)) for text in texts]
+
+        @_show_errors
+        def save_memory(story_note: str, story_facts: str, story_chapters: str) -> Any:
+            game.save_memory(story_note, story_facts.splitlines(), re.split(r'\n\s*\n', story_chapters))
+            gr.Info('Memory saved.')
+            return show_memory()
 
         def ask_to_delete() -> Any:
             return gr.Button(visible=False), gr.Button(visible=True)
@@ -348,6 +375,9 @@ def build_ui(game: Game) -> gr.Blocks:
         duplicate_button.click(duplicate_story, saved_stories, saved_stories)
         import_button.upload(import_story, import_button, saved_stories)
         load_button.click(load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story')
+        # The memory changes as the story is played, so it's read each time the tab opens
+        memory_tab.select(show_memory, None, [note, facts, chapters])
+        save_memory_button.click(save_memory, [note, facts, chapters], [note, facts, chapters], concurrency_id='story')
         characters_tab.select(show_characters, [characters, play_as], [characters, play_as])
         library_tab.select(show_characters, [characters, play_as], [characters, play_as])
         characters.change(show_character, characters,
