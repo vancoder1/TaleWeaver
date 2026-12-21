@@ -2,7 +2,7 @@ import json
 import os
 import re
 from dataclasses import asdict, dataclass, field
-from typing import Dict, List
+from typing import Any, Dict, List
 
 # The name becomes a file name, so no slashes, dots or other surprises
 STORY_NAME = re.compile(r'[\w -]{1,50}')
@@ -17,6 +17,8 @@ class Story:
     character: Dict[str, str] = field(default_factory=dict)
     # The player's own note for the game master, sent with every turn
     note: str = ''
+    # World notes, each with the words that bring it up: {"keys": [...], "text": "..."}
+    lore: List[Dict[str, Any]] = field(default_factory=list)
     # The story bible, short sentences about the world as it is now
     facts: List[str] = field(default_factory=list)
     # What happened so far, oldest first, the oldest get merged to keep it short
@@ -47,6 +49,10 @@ class Story:
             summary = data.pop('summary')
             data['chapters'] = [summary] if summary else []
         return cls(**data)
+
+
+def lore_entry(keys: List[str], text: str) -> Dict[str, Any]:
+    return {'keys': [key.strip() for key in keys if key.strip()], 'text': text.strip()}
 
 
 def is_valid_name(name: str) -> bool:

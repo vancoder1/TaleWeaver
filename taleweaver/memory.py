@@ -11,6 +11,10 @@ MAX_FACT_CHANGES = 3
 MAX_FACTS = 60
 # About 1500 tokens, so facts, chapters and recent turns fit Ollama's 16k
 MAX_CHAPTERS_CHARS = 6000
+# About 750 tokens of world notes a turn, the rest of the story needs the room
+MAX_LORE_CHARS = 3000
+# Recent enough to still be on the player's mind
+LORE_MESSAGES = 4
 # Prune well under the cap, so it doesn't happen again on the very next fold
 FACTS_AFTER_PRUNE = int(MAX_FACTS * 0.8)
 FIRST_FACTS_NOTE = 'There are no facts yet, so also take them from the last chapter.'
@@ -108,6 +112,22 @@ def story_memory(facts: List[str], chapters: List[str]) -> str:
         return so_far
     facts_list = '\n'.join(f"- {fact}" for fact in facts)
     return f"Story facts:\n{facts_list}\n{so_far}"
+
+
+def world_notes(lore: List[Dict[str, Any]], messages: List[Dict[str, str]]) -> str:
+    # The player's own words come in their language, what the game master reads in English
+    recent = ' '.join(message['content'] for message in messages).lower()
+    notes = []
+    size = 0
+    for entry in lore:
+        # A note with no words is always sent, like the world's basic rules
+        if entry['keys'] and not any(key.lower() in recent for key in entry['keys']):
+            continue
+        size += len(entry['text'])
+        if size > MAX_LORE_CHARS:
+            break
+        notes.append(f"- {entry['text']}")
+    return f"World notes:\n{'\n'.join(notes)}\n" if notes else ''
 
 
 def numbered(facts: List[str]) -> str:
