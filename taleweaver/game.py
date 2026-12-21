@@ -30,6 +30,8 @@ TRANSLATION_TIMEOUT = 20
 TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError)
 # A real save is well under a megabyte, this only keeps out the wrong file
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
+# A whole imported book in one message would go to the game master every turn
+MAX_IMPORTED_MESSAGE = 4000
 EXPORT_DIR = os.path.join(tempfile.gettempdir(), 'taleweaver')
 ROLES = ('user', 'assistant')
 # Up to the last full sentence, with the quotes or bold that close it
@@ -162,12 +164,19 @@ class Game:
         except READ_ERRORS as e:
             logger.error(f"Failed to import world notes from {path}: {e}")
             raise GameError(self._message('error_import_lore'))
+        if not lore:
+            logger.error(f"Failed to import world notes from {path}, it has none")
+            raise GameError(self._message('error_import_lore'))
+        added = []
+        for entry in lore:
+            if entry not in story.lore and entry not in added:
+                added.append(entry)
         # Added to the story's own notes, never in their place
-        story.lore = story.lore + [entry for entry in lore if entry not in story.lore]
+        story.lore = story.lore + added
         if story.chat:
             story.save(self._stories_dir())
-        logger.info(f"Imported {len(lore)} world notes into {story.name}")
-        return len(lore)
+        logger.info(f"Imported {len(added)} world notes into {story.name}")
+        return len(added)
 
     def import_character(self, path: str) -> str:
         data = self._read_upload(path, 'error_import_character')
@@ -514,7 +523,8 @@ class Game:
             # The chat has no line where the game master was asked to go on, the messages do
             if message['role'] == 'assistant' and (index == 0 or chat[index - 1]['role'] != 'user'):
                 messages.append({'role': 'user', 'content': START_PROMPT if index == 0 else CONTINUE_PROMPT})
-            messages.append(message)
+            # The end of a long one, it's what leads to the next turn
+            messages.append({'role': message['role'], 'content': message['content'][-MAX_IMPORTED_MESSAGE:]})
         messages = messages[-self.config.get('ai_settings.recent_messages'):]
         # Starting on a reply would leave it without the request it answers
         return messages[1:] if messages and messages[0]['role'] == 'assistant' else messages
