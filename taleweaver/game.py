@@ -7,6 +7,7 @@ from deep_translator import GoogleTranslator
 from deep_translator.exceptions import NotValidLength, RequestError, TooManyRequests, TranslationNotFound
 
 from taleweaver.config import Config
+from taleweaver.memory import fold, merge_chapters, prune_facts, story_memory
 from taleweaver.story import Story, is_valid_name, list_stories, story_exists
 from taleweaver.storyteller import OllamaStoryteller, Storyteller
 
@@ -120,7 +121,7 @@ class Game:
     def _tell(self, text: str) -> str:
         story = self._current_story()
         # Before the request, so it never grows past what the model takes
-        self._summarize_old_messages()
+        self._fold_old_messages()
         messages = story.messages + [{'role': 'user', 'content': text}]
         try:
             reply = self.storyteller.tell(self._system_prompt(), messages)
@@ -144,31 +145,39 @@ class Game:
         story.messages = messages + [{'role': 'assistant', 'content': reply}]
         return translated_reply
 
-    def _summarize_old_messages(self) -> None:
+    def _fold_old_messages(self) -> None:
         story = self._current_story()
         recent = self.config.get('ai_settings.recent_messages')
-        # Summarize in batches, not a sliver every turn
+        # Fold in batches, not a sliver every turn
         if len(story.messages) < recent * 2:
             return
-        old_messages = story.messages[:-recent]
         try:
-            summary = self.storyteller.summarize(self.config.get('ai_settings.summary_prompt'), story.summary, old_messages)
+            folded = fold(self.storyteller, self.config.get('ai_settings.fold_prompt'), story, story.messages[:-recent])
         except (openai.APIError, requests.RequestException) as e:
             # Keep the messages and try again after the next turn
-            logger.error(f"Failed to summarize the story: {e}")
+            logger.error(f"Failed to fold the story: {e}")
             return
-        if not summary:
-            logger.error('Failed to summarize the story, the AI sent back nothing')
+        if not folded:
+            logger.error("Failed to fold the story, the AI answer wasn't usable")
             return
-        story.summary = summary
         story.messages = story.messages[-recent:]
+        self._keep_memory_small()
+
+    def _keep_memory_small(self) -> None:
+        story = self._current_story()
+        try:
+            prune_facts(self.storyteller, self.config.get('ai_settings.least_facts_prompt'), story)
+            merge_chapters(self.storyteller, self.config.get('ai_settings.merge_chapters_prompt'), story)
+        except (openai.APIError, requests.RequestException) as e:
+            # Nothing is lost, it's tried again after the next fold
+            logger.error(f"Failed to keep the story memory small: {e}")
 
     def _system_prompt(self) -> str:
         story = self._current_story()
         return (f"{self.config.get('ai_settings.system_prompt')}\n"
                 f"Setting: {story.setting}\n"
                 f"Main character: {self.config.get('character.name')}. {self.config.get('character.backstory')}\n"
-                f"Story so far: {story.summary or 'It is just starting.'}")
+                f"{story_memory(story.facts, story.chapters)}")
 
     def _translate(self, text: str, source: str, target: str) -> str:
         try:

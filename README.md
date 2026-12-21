@@ -6,7 +6,7 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 
 - **Dynamic Storytelling**: Experience narratives that evolve based on your decisions, making each playthrough unique.
 - **Offline or Online**: Play on your own PC with [Ollama](https://ollama.com), or use a free online provider: Google AI Studio, NVIDIA or Cloudflare.
-- **Long Stories**: Old events are folded into a summary, so the game master remembers them without running out of room.
+- **Long Stories**: Old events are folded into chapters and a list of story facts, like who died and what you carry, so the game master remembers them without running out of room.
 - **Your Language**: Play in English, Russian, Chinese, Japanese, French or German.
 - **Customizable Worlds**: Set the stage for your adventures with customizable world settings and parameters.
 - **Saved Stories**: Every story is saved as you play and can be picked up later.
@@ -88,7 +88,8 @@ config/config.json    default settings, your changes go to config/settings.json
 taleweaver/
   __main__.py         starts logging and the web UI
   config.py           reads the defaults and your settings
-  game.py             the rules: character, story, translation, memory
+  game.py             the rules: character, story, translation
+  memory.py           story facts and chapters, the long-term memory
   story.py            saving and loading a story
   storyteller.py      talks to Ollama or an online provider
   ui.py               the Gradio screen
