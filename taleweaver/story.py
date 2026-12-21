@@ -13,7 +13,10 @@ class Story:
     name: str
     setting: str
     language: str
-    summary: str = ''
+    # The story bible, short sentences about the world as it is now
+    facts: List[str] = field(default_factory=list)
+    # What happened so far, oldest first, the oldest get merged to keep it short
+    chapters: List[str] = field(default_factory=list)
     # What the game master sees, in English, only the recent part
     messages: List[Dict[str, str]] = field(default_factory=list)
     # What the player sees, in their language, from the start
@@ -27,7 +30,12 @@ class Story:
     @classmethod
     def load(cls, stories_dir: str, name: str) -> 'Story':
         with open(_story_path(stories_dir, name), 'r', encoding='utf-8') as f:
-            return cls(**json.load(f))
+            data = json.load(f)
+        # Saves from before the story bible had one summary, it becomes the first chapter
+        if 'summary' in data:
+            summary = data.pop('summary')
+            data['chapters'] = [summary] if summary else []
+        return cls(**data)
 
 
 def is_valid_name(name: str) -> bool:
