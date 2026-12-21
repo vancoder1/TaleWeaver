@@ -142,7 +142,7 @@ button[role="tab"][aria-selected="true"] {
     margin-top: 1rem;
 }
 
-/* Gradio always shows a scrollbar on a box with more than one line, even an empty one */
+/* Gradio always shows a scrollbar on a multi-line box, even an empty one */
 #action textarea {
     overflow-y: auto !important;
 }
