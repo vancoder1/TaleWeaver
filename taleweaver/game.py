@@ -115,10 +115,11 @@ class Game:
 
     def edit(self, index: int, text: str) -> None:
         story = self._current_story()
-        if not text.strip():
+        # Gradio sends every message of the edited group, most of them unchanged
+        if not text.strip() or text == story.chat[index]['content']:
             return
         story.chat[index] = {'role': story.chat[index]['role'], 'content': text}
-        # The game master only still reads the recent turns, older ones live on in the memory
+        # The game master only reads recent turns, older ones are in the memory
         message_index = self._message_index(index)
         if message_index is not None:
             story.messages[message_index] = {'role': story.chat[index]['role'], 'content': self._translate(text, story.language, 'en')}
