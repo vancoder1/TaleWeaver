@@ -81,20 +81,24 @@ def _story_chat(game: Game) -> gr.Chatbot:
 
 def _with_setting(game: Game, chat: List[Any]) -> List[Any]:
     # Gradio's Retry and Undo need a player line before the opening reply
-    return [{'role': 'user', 'content': game.story.setting.strip() or game.story.name}] + [_bold_dialogue(message) for message in chat]
+    opening = {'role': 'user', 'content': game.story.setting.strip() or game.story.name}
+    # The last reply can still be coming in, it's new text every time
+    return [opening] + [_bold_dialogue(message, _bold_cached) for message in chat[:-1]] + [_bold_dialogue(message, _bold) for message in chat[-1:]]
 
 
-def _bold_dialogue(message: Dict[str, Any]) -> Dict[str, Any]:
+def _bold_dialogue(message: Dict[str, Any], bold: Callable[[str], str]) -> Dict[str, Any]:
     if message['role'] != 'assistant':
         return message
-    return {**message, 'content': _bold(message['content'])}
+    return {**message, 'content': bold(message['content'])}
 
 
-# The whole story is shown again for every piece of a reply, the old turns are the same each time
-@functools.lru_cache(maxsize=4096)
 def _bold(text: str) -> str:
     # A tag, as Markdown's ** isn't bold next to a letter, like in Chinese and Korean
     return re.sub(f'({DIALOGUE})', r'<strong>\1</strong>', text)
+
+
+# Every piece of a reply redraws the whole story, the old turns don't change
+_bold_cached = functools.lru_cache(maxsize=4096)(_bold)
 
 
 def _unbold_dialogue(text: str) -> str:
@@ -146,7 +150,7 @@ def build_ui(game: Game) -> gr.Blocks:
             setattr(component, prop, game.text(key))
         return component
 
-    # No usage reports to Gradio, the game is meant to work offline
+    # No usage reports to Gradio
     with gr.Blocks(theme=THEME, css_paths=CSS_PATH, title='TaleWeaver', analytics_enabled=False) as ui:
         gr.Markdown('# TaleWeaver', elem_id='logo')
         with gr.Tabs() as tabs:
