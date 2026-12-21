@@ -4,6 +4,8 @@ from typing import Any, Dict, List, Optional, Union
 from taleweaver.story import Story
 from taleweaver.storyteller import OllamaStoryteller, Storyteller
 
+from loguru import logger
+
 # A confused model can't rewrite the whole story bible in one go
 MAX_FACT_CHANGES = 3
 MAX_FACTS = 60
@@ -51,6 +53,10 @@ def prune_facts(storyteller: Union[Storyteller, OllamaStoryteller], prompt: str,
     least = [number for number in _list(answer, 'least') if _is_number(number, story.facts)]
     dropped = set(list(dict.fromkeys(least))[:len(story.facts) - FACTS_AFTER_PRUNE])
     story.facts = [fact for number, fact in enumerate(story.facts, 1) if number not in dropped]
+    if len(story.facts) > FACTS_AFTER_PRUNE:
+        # Better to lose the oldest facts than to let them outgrow the model's context
+        logger.error(f"Failed to pick the facts to drop, dropping the oldest {len(story.facts) - FACTS_AFTER_PRUNE}")
+        story.facts = story.facts[-FACTS_AFTER_PRUNE:]
 
 
 def merge_chapters(storyteller: Union[Storyteller, OllamaStoryteller], prompt: str, story: Story) -> None:
