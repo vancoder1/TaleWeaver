@@ -65,7 +65,7 @@
     "idea_6_setting": "Un caravanserraglio sulla Via della Seta, 1271. Mercanti, spie e pellegrini condividono lo stesso cortile stanotte, e uno di loro è stato trovato morto all'alba con una lettera sigillata del Khan nella manica.",
     "story_info": "Ultima partita {date}, {replies} risposte",
     "story_trashed": "{name} ora è in data/trash.",
-    "story_translated": "{name} ora è tradotta. La versione di prima è in data/trash.",
+    "story_translated": "{name} ora è tradotta. La versione di prima è in data/trash come {backup}.",
     "imported": "{name} importata.",
 
     "character": "Personaggio",

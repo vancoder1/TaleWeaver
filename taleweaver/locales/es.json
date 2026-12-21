@@ -65,7 +65,7 @@
     "idea_6_setting": "Un caravasar en la Ruta de la Seda, 1271. Mercaderes, espías y peregrinos comparten esta noche el mismo patio, y al amanecer encontraron muerto a uno de ellos con una carta sellada del Kan en la manga.",
     "story_info": "Última partida: {date}, {replies} respuestas",
     "story_trashed": "{name} está ahora en data/trash.",
-    "story_translated": "{name} ya está traducida. La versión anterior está en data/trash.",
+    "story_translated": "{name} ya está traducida. La versión anterior está en data/trash como {backup}.",
     "imported": "Se importó {name}.",
 
     "character": "Personaje",
