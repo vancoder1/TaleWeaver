@@ -30,11 +30,11 @@ OLLAMA = 'Ollama'
 TRANSLATION_TIMEOUT = 20
 TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError,
                       UnicodeError)
-# Google's address only takes about 9 KB, and each byte is at most 3 characters in it
+# Google's address takes about 9 KB, a byte is at most 3 characters in it
 TRANSLATION_PIECE_BYTES = 2700
 # About 130 KB, more is a whole book that would take minutes of requests
 MAX_TRANSLATION_PIECES = 50
-# A paragraph, else a sentence, else a word, so the cut doesn't fall inside a sentence
+# A paragraph, else a sentence, else a word, never mid-sentence if it can
 PIECE_ENDS = (('\n',), ('. ', '! ', '? ', '… ', '。', '！', '？'), (' ',))
 # A real save is well under a megabyte, this only keeps out the wrong file
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
@@ -532,7 +532,7 @@ class Game:
             return piece
         # Text with no words in it comes back as None
         translated = _call_with_timeout(lambda: self._translate_with_google(words, source, target), TRANSLATION_TIMEOUT) or words
-        # Google drops the spaces and line breaks around it, and they keep the paragraphs apart
+        # Google drops the line breaks around it, they keep the paragraphs apart
         return piece[:len(piece) - len(piece.lstrip())] + translated + piece[len(piece.rstrip()):]
 
     def _translate_message(self, message: Dict[str, str], source: str, target: str) -> Dict[str, str]:
