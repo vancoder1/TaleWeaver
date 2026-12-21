@@ -87,8 +87,14 @@ def _with_setting(game: Game, chat: List[Any]) -> List[Any]:
 def _bold_dialogue(message: Dict[str, Any]) -> Dict[str, Any]:
     if message['role'] != 'assistant':
         return message
+    return {**message, 'content': _bold(message['content'])}
+
+
+# The whole story is shown again for every piece of a reply, the old turns are the same each time
+@functools.lru_cache(maxsize=4096)
+def _bold(text: str) -> str:
     # A tag, as Markdown's ** isn't bold next to a letter, like in Chinese and Korean
-    return {**message, 'content': re.sub(f'({DIALOGUE})', r'<strong>\1</strong>', message['content'])}
+    return re.sub(f'({DIALOGUE})', r'<strong>\1</strong>', text)
 
 
 def _unbold_dialogue(text: str) -> str:
