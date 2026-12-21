@@ -62,7 +62,7 @@ class OllamaStoryteller:
                 if not line:
                     continue
                 chunk = json.loads(line)
-                # Ollama reports a crash halfway through, like running out of memory, as a line of its own
+                # Ollama sends a crash halfway, like running out of memory, as its own line
                 if 'error' in chunk:
                     raise requests.RequestException(chunk['error'])
                 yield chunk['message']['content']
