@@ -48,16 +48,17 @@ def _show_errors(callback: Callable) -> Callable:
     return wrapper
 
 
-def _play(game: Game, turn: Iterator[List[Any]], text: str = '') -> Iterator[Any]:
-    # Continue leaves alone whatever the player is typing
-    box = '' if text else gr.skip()
+def _play(game: Game, turn: Iterator[List[Any]], acted: bool = False) -> Iterator[Any]:
+    chat = gr.skip()
     try:
         for chat in turn:
-            yield chat, box
+            yield chat, gr.skip()
     except GameError as e:
-        # Back to the saved story, with the action in the box to send again
-        yield _story_chat(game), text or gr.skip()
+        yield _story_chat(game), gr.skip()
         raise gr.Error(str(e))
+    # Only now, so after Stop or an error the action is still there to send again
+    if acted:
+        yield chat, ''
 
 
 def _story_title(game: Game) -> str:
@@ -148,16 +149,17 @@ def build_ui(game: Game) -> gr.Blocks:
             if not text.strip():
                 yield gr.skip(), gr.skip()
                 return
-            yield from _play(game, game.act(text), text)
+            yield from _play(game, game.act(text), True)
 
         def continue_story() -> Any:
             yield from _play(game, game.continue_story())
 
         def busy() -> Any:
-            return gr.Button(visible=False), gr.Button(interactive=False), gr.Button(visible=True)
+            # The box too, or Enter would queue a turn that Stop can't reach
+            return gr.Button(visible=False), gr.Button(interactive=False), gr.Button(visible=True), gr.Textbox(interactive=False)
 
         def idle() -> Any:
-            return gr.Button(visible=True), gr.Button(interactive=True), gr.Button(visible=False)
+            return gr.Button(visible=True), gr.Button(interactive=True), gr.Button(visible=False), gr.Textbox(interactive=True)
 
         def stop() -> Any:
             # The half-written reply was never saved, so the screen goes back to the save
@@ -179,12 +181,12 @@ def build_ui(game: Game) -> gr.Blocks:
             game.save_ai_settings(name, address, key, model_name, prompt)
             gr.Info('AI settings saved.')
 
-        buttons = [act_button, continue_button, stop_button]
+        controls = [act_button, continue_button, stop_button, action]
 
         def play(trigger: Callable, callback: Callable, inputs: Any) -> Any:
             # One story is played at a time, so these never run side by side
-            event = trigger(busy, None, buttons, queue=False).then(callback, inputs, [chat, action], concurrency_id='story')
-            event.then(idle, None, buttons, queue=False)
+            event = trigger(busy, None, controls, queue=False).then(callback, inputs, [chat, action], concurrency_id='story')
+            event.then(idle, None, controls, queue=False)
             return event
 
         start_event = start_button.click(start, [story_name, setting, language], [chat, story_title, tabs], concurrency_id='story')
@@ -194,7 +196,7 @@ def build_ui(game: Game) -> gr.Blocks:
             play(action.submit, act, action),
             play(continue_button.click, continue_story, None),
         ]
-        stop_button.click(stop, None, [chat, *buttons], cancels=playing, queue=False)
+        stop_button.click(stop, None, [chat, *controls], cancels=playing, queue=False)
         # A new story is only saved with its first reply, which can come from Continue or Act
         library_tab.select(show_stories, None, saved_stories)
         # Picking a story only shows its language, translating waits for Load
