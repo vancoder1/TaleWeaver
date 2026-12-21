@@ -2,7 +2,7 @@ import functools
 import os
 import re
 import time
-from typing import Any, Callable, Iterator, List
+from typing import Any, Callable, Iterator, List, Optional
 
 import gradio as gr
 
@@ -268,9 +268,13 @@ def build_ui(game: Game) -> gr.Blocks:
             return (_story_chat(game), *idle())
 
         @_show_errors
-        def show_characters() -> Any:
+        def show_characters(shown: Optional[str], playing: Optional[str]) -> Any:
+            names = game.characters()
             selected = game.selected_character()
-            return gr.Dropdown(choices=game.characters(), value=selected), gr.Dropdown(choices=game.characters(), value=selected)
+            # Keep what the player picked, unless that character is gone
+            shown = shown if shown in names else selected
+            playing = playing if playing in names else selected
+            return gr.Dropdown(choices=names, value=shown), gr.Dropdown(choices=names, value=playing)
 
         @_show_errors
         def show_character(name: str) -> Any:
@@ -344,8 +348,8 @@ def build_ui(game: Game) -> gr.Blocks:
         duplicate_button.click(duplicate_story, saved_stories, saved_stories)
         import_button.upload(import_story, import_button, saved_stories)
         load_button.click(load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story')
-        characters_tab.select(show_characters, None, [characters, play_as])
-        library_tab.select(show_characters, None, [characters, play_as])
+        characters_tab.select(show_characters, [characters, play_as], [characters, play_as])
+        library_tab.select(show_characters, [characters, play_as], [characters, play_as])
         characters.change(show_character, characters,
                           [picture, character_name, backstory, delete_character_button, confirm_delete_character_button])
         new_character_button.click(new_character, None, [characters, picture, character_name, backstory], queue=False)
@@ -359,6 +363,6 @@ def build_ui(game: Game) -> gr.Blocks:
         ui.load(lambda: game.config.get('ai_settings.provider'), None, provider)
         ui.load(lambda: _story_chat(game), None, chat)
         ui.load(lambda: gr.Dropdown(choices=game.list_stories()), None, saved_stories)
-        ui.load(show_characters, None, [characters, play_as])
+        ui.load(show_characters, [characters, play_as], [characters, play_as])
 
     return ui
