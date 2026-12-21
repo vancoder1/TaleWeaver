@@ -5,6 +5,7 @@ from typing import List, Optional
 
 from PIL import Image
 
+from taleweaver.config import write_json
 from taleweaver.story import is_valid_name
 
 # Big enough for a card's picture, small enough to stay quick in the browser
@@ -18,8 +19,7 @@ class Character:
 
     def save(self, characters_dir: str) -> None:
         os.makedirs(characters_dir, exist_ok=True)
-        with open(_character_path(characters_dir, self.name), 'w', encoding='utf-8') as f:
-            json.dump(asdict(self), f, indent=4, ensure_ascii=False)
+        write_json(_character_path(characters_dir, self.name), asdict(self))
 
     @classmethod
     def load(cls, characters_dir: str, name: str) -> 'Character':
