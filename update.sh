@@ -10,4 +10,5 @@ if [ ! -x .venv/bin/python ]; then
 fi
 
 # Update with git or from GitHub
-.venv/bin/python -m taleweaver.update
+# exec, so bash reads nothing from this file after the update replaces it
+exec .venv/bin/python -m taleweaver.update

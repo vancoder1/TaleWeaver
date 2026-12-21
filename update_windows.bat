@@ -15,11 +15,12 @@ if not exist .venv\Scripts\python.exe (
     goto end
 )
 
-:: Update with git or from GitHub
-.venv\Scripts\python.exe -m taleweaver.update
-if errorlevel 1 (
-    echo Failed to update TaleWeaver.
-    goto end
+:: Update with git or from GitHub, in one block so cmd reads it all before the update replaces this file
+(
+    .venv\Scripts\python.exe -m taleweaver.update
+    if errorlevel 1 echo Failed to update TaleWeaver.
+    pause
+    exit /b
 )
 
 :end
