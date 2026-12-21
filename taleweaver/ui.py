@@ -38,6 +38,9 @@ EMPTY_STORY = 'Start a new story or load a saved one in the Library.'
 SETTING_PREVIEW = 300
 MEMORY_HINT = ('The game master folds older turns into these chapters and facts as the story goes on, '
                'and writes them in English. Fix anything it got wrong, like someone who died coming back.')
+LORE_HEADERS = ['Trigger words', 'Note']
+LORE_HINT = ('A note is sent to the game master only when one of its words, split by commas, comes up in the last few turns. '
+             'A note with no words is always sent.')
 NOTE_PLACEHOLDER = 'Keep it grim and slow. Lord Varn is lying about the war.'
 CHARACTER_HINT = 'Saving under a new name makes a new character. A story keeps the character it was started with.'
 # Story names can have underscores, which Markdown would turn into italics
@@ -87,8 +90,14 @@ def _with_setting(game: Game, chat: List[Any]) -> List[Any]:
 
 
 def _memory_texts(game: Game) -> Tuple[str, str, str]:
-    note, facts, chapters = game.memory()
+    note, facts, chapters, _ = game.memory()
     return note, '\n'.join(facts), '\n\n'.join(chapters)
+
+
+def _lore_rows(game: Game) -> List[List[str]]:
+    # An empty row to type the first one in
+    lore = game.memory()[3] if game.story else []
+    return [[', '.join(entry['keys']), entry['text']] for entry in lore] or [['', '']]
 
 
 def _key_placeholder(game: Game, provider: str) -> str:
@@ -138,6 +147,11 @@ def build_ui(game: Game) -> gr.Blocks:
                                   placeholder=NOTE_PLACEHOLDER)
                 facts = gr.Textbox(label='Story facts', info='One per line.', lines=8)
                 chapters = gr.Textbox(label='Chapters', info='What happened so far, a blank line between chapters.', lines=8)
+                lore = gr.Dataframe(
+                    label='World notes', headers=LORE_HEADERS, datatype=['str', 'str'], col_count=(2, 'fixed'),
+                    row_count=(1, 'dynamic'), type='array', interactive=True, wrap=True, column_widths=['30%', '70%'], elem_id='lore',
+                )
+                gr.Markdown(LORE_HINT, elem_id='lore-hint')
                 save_memory_button = gr.Button('Save memory', variant='primary')
 
             with gr.Tab('Library', id='library') as library_tab:
@@ -218,11 +232,14 @@ def build_ui(game: Game) -> gr.Blocks:
         def show_memory() -> Any:
             # Nothing to edit until a story is loaded
             texts = _memory_texts(game) if game.story else ('', '', '')
-            return [gr.Textbox(value=text, interactive=bool(game.story)) for text in texts]
+            boxes = [gr.Textbox(value=text, interactive=bool(game.story)) for text in texts]
+            return *boxes, gr.Dataframe(value=_lore_rows(game), interactive=bool(game.story))
 
         @_show_errors
-        def save_memory(story_note: str, story_facts: str, story_chapters: str) -> Any:
-            game.save_memory(story_note, story_facts.splitlines(), re.split(r'\n\s*\n', story_chapters))
+        def save_memory(story_note: str, story_facts: str, story_chapters: str, story_lore: Any) -> Any:
+            # A row added in the browser can come with empty cells
+            rows = [(keys or '', text or '') for keys, text in story_lore]
+            game.save_memory(story_note, story_facts.splitlines(), re.split(r'\n\s*\n', story_chapters), rows)
             gr.Info('Memory saved.')
             return show_memory()
 
@@ -376,8 +393,8 @@ def build_ui(game: Game) -> gr.Blocks:
         import_button.upload(import_story, import_button, saved_stories)
         load_button.click(load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story')
         # The memory changes as the story is played, so it's read each time the tab opens
-        memory_tab.select(show_memory, None, [note, facts, chapters])
-        save_memory_button.click(save_memory, [note, facts, chapters], [note, facts, chapters], concurrency_id='story')
+        memory_tab.select(show_memory, None, [note, facts, chapters, lore])
+        save_memory_button.click(save_memory, [note, facts, chapters, lore], [note, facts, chapters, lore], concurrency_id='story')
         characters_tab.select(show_characters, [characters, play_as], [characters, play_as])
         library_tab.select(show_characters, [characters, play_as], [characters, play_as])
         characters.change(show_character, characters,

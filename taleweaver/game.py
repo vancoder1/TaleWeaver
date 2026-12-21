@@ -13,8 +13,8 @@ from deep_translator.exceptions import NotValidLength, RequestError, TooManyRequ
 
 from taleweaver.character import Character, character_exists, delete_character, list_characters, picture_path, remove_picture, save_picture
 from taleweaver.config import Config
-from taleweaver.memory import fold, merge_chapters, prune_facts, story_memory
-from taleweaver.story import Story, free_name, is_valid_name, last_played, list_stories, story_exists, story_file, trash_story
+from taleweaver.memory import LORE_MESSAGES, fold, merge_chapters, prune_facts, story_memory, world_notes
+from taleweaver.story import Story, free_name, is_valid_name, last_played, list_stories, lore_entry, story_exists, story_file, trash_story
 from taleweaver.storyteller import OllamaStoryteller, Storyteller
 
 from loguru import logger
@@ -254,15 +254,16 @@ class Game:
     def character(self, name: str) -> Tuple[str, Optional[str]]:
         return self._load_character(name).backstory, picture_path(self._characters_dir(), name)
 
-    def memory(self) -> Tuple[str, List[str], List[str]]:
+    def memory(self) -> Tuple[str, List[str], List[str], List[Dict[str, Any]]]:
         story = self._current_story()
-        return story.note, story.facts, story.chapters
+        return story.note, story.facts, story.chapters, story.lore
 
-    def save_memory(self, note: str, facts: List[str], chapters: List[str]) -> None:
+    def save_memory(self, note: str, facts: List[str], chapters: List[str], lore: List[Tuple[str, str]]) -> None:
         story = self._current_story()
         story.note = note.strip()
         story.facts = [fact.strip() for fact in facts if fact.strip()]
         story.chapters = [chapter.strip() for chapter in chapters if chapter.strip()]
+        story.lore = [lore_entry(keys.split(','), text) for keys, text in lore if text.strip()]
         # A new story is only saved with its first reply
         if story.chat:
             story.save(self._stories_dir())
@@ -320,7 +321,7 @@ class Game:
         yield chat
         messages = history + [{'role': 'user', 'content': request}]
         reply = ''
-        for reply in self._tell(messages):
+        for reply in self._tell(messages, chat):
             # Other languages wait for the translation, but still yield so Stop can cut in
             yield chat + [{'role': 'assistant', 'content': reply}] if story.language == 'en' else chat
         if self.storyteller.cut_off:
@@ -331,10 +332,10 @@ class Game:
         story.save(self._stories_dir())
         yield story.chat
 
-    def _tell(self, messages: List[Dict[str, str]]) -> Iterator[str]:
+    def _tell(self, messages: List[Dict[str, str]], chat: List[Dict[str, str]]) -> Iterator[str]:
         reply = ''
         try:
-            for piece in self.storyteller.stream(self._system_prompt(), self._with_reminder(messages)):
+            for piece in self.storyteller.stream(self._system_prompt(messages, chat), self._with_reminder(messages)):
                 reply += piece
                 yield reply
         except (openai.AuthenticationError, openai.PermissionDeniedError) as e:
@@ -382,11 +383,15 @@ class Game:
             # Nothing is lost, it's tried again after the next fold
             logger.error(f"Failed to keep the story memory small: {e}")
 
-    def _system_prompt(self) -> str:
+    def _system_prompt(self, messages: List[Dict[str, str]], chat: List[Dict[str, str]]) -> str:
         story = self._current_story()
+        # The chat has the player's words as they typed them, Begin and Continue aren't the story
+        recent = chat[-LORE_MESSAGES:] + [message for message in messages[-LORE_MESSAGES:]
+                                          if message['content'] not in (START_PROMPT, CONTINUE_PROMPT)]
         # The rules go last, small models follow what's closest to their reply
         return (f"Setting: {story.setting}\n"
                 f"Main character: {story.character['name']}. {story.character['backstory']}\n"
+                f"{world_notes(story.lore, recent)}"
                 f"{story_memory(story.facts, story.chapters)}\n\n"
                 f"{self.config.get('ai_settings.system_prompt')}")
 
@@ -488,7 +493,10 @@ def _is_story(story: Story) -> bool:
     if not all(isinstance(text, str) for text in texts) or not all(isinstance(items, list) for items in lists):
         return False
     messages = story.messages + story.chat
-    return (all(isinstance(text, str) for text in story.facts + story.chapters)
+    lore_ok = isinstance(story.lore, list) and all(
+        isinstance(entry, dict) and isinstance(entry.get('text'), str) and isinstance(entry.get('keys'), list)
+        and all(isinstance(key, str) for key in entry['keys']) for entry in story.lore)
+    return (lore_ok and all(isinstance(text, str) for text in story.facts + story.chapters)
             and all(isinstance(m, dict) and m.get('role') in ROLES and isinstance(m.get('content'), str) for m in messages))
 
 
