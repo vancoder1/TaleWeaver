@@ -196,7 +196,8 @@ def _card_story(card: Dict[str, Any], player_name: str) -> Story:
     setting = '\n\n'.join(fill_names(part, name, player_name) for part in parts if part.strip())
     opening = fill_names(card['first_mes'], name, player_name)
     lore = [lore_entry(entry['keys'], fill_names(entry['text'], name, player_name)) for entry in card['lore']]
-    return Story(name, setting, 'en', lore=lore, chat=_opening(opening))
+    # A note that was only a comment is empty now
+    return Story(name, setting, 'en', lore=[note for note in lore if note['text']], chat=_opening(opening))
 
 
 def _is_chat_line(line: str) -> bool:
