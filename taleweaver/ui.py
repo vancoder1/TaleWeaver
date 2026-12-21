@@ -264,8 +264,7 @@ def build_ui(game: Game) -> gr.Blocks:
         @_show_errors
         def load(name: str, story_language: str) -> Any:
             game.load(name, story_language)
-            # Another language plays a translated copy, the Library shows that one now
-            return _story_chat(game), _story_title(game), gr.Tabs(selected='play'), pick_story(game.story.name)
+            return _story_chat(game), _story_title(game), gr.Tabs(selected='play')
 
         @_show_errors
         def show_story(name: str) -> Any:
@@ -453,7 +452,7 @@ def build_ui(game: Game) -> gr.Blocks:
         new_name.submit(rename_story, [saved_stories, new_name], [saved_stories, story_title], concurrency_id='story')
         duplicate_button.click(duplicate_story, saved_stories, saved_stories)
         import_button.upload(import_story, import_button, saved_stories)
-        load_button.click(load, [saved_stories, language], [chat, story_title, tabs, saved_stories], concurrency_id='story')
+        load_button.click(load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story')
         # The memory changes as the story is played, so it's read each time the tab opens
         memory_tab.select(show_memory, None, [note, facts, chapters, lore])
         save_memory_button.click(save_memory, [note, facts, chapters, lore], [note, facts, chapters, lore], concurrency_id='story')
