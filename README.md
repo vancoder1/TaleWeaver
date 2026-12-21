@@ -79,7 +79,7 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 
 4. **Begin Your Adventure**: in the **Library**, give the story a name, describe the world, pick who you play as and press **Start a new story**. Write what you do on **Story**, or press **Continue** to let the story move on.
 
-5. **Fix what it remembers** in **Memory**: the story facts and chapters the game master keeps, and a note it gets with every turn, like "keep it grim".
+5. **Fix what it remembers** in **Memory**: the story facts and chapters the game master keeps, and a note it gets with every turn, like "keep it grim", and world notes that come up when their words do, like a city or a god.
 
 6. **Come back later**: pick a saved story in the **Library** and press **Load**. There you can also copy, rename, delete, download and import stories.
 
