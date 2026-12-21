@@ -100,9 +100,10 @@ def write_card(png: bytes, card: Dict[str, Any]) -> bytes:
 def read_png_texts(data: bytes) -> Dict[str, bytes]:
     texts = {}
     for kind, body, _ in _png_chunks(data):
-        if kind in (b'tEXt', b'zTXt', b'iTXt'):
-            key, text = _png_text(kind, body)
-            texts.setdefault(key, text)
+        key = _text_key(body)
+        # Only the first of the chunks a card uses, a picture can hide gigabytes in the rest
+        if kind in (b'tEXt', b'zTXt', b'iTXt') and key in CARD_CHUNKS + (NOVELAI_CHUNK,) and key not in texts:
+            texts[key] = _png_text(kind, body)[1]
     return texts
 
 
