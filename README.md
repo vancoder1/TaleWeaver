@@ -75,9 +75,9 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 
     Google's free tier may use what you send to improve its models. Keys are saved to `config/settings.json`, which git ignores, so they never get pushed.
 
-3. **Set up your character** in **Character**: a name and a backstory.
+3. **Make your characters** in **Characters**: a name, a backstory and a picture if you like. Each story keeps the character it was started with.
 
-4. **Begin Your Adventure**: in the **Library**, give the story a name, describe the world and press **Start a new story**. Write what you do on **Story**, or press **Continue** to let the story move on.
+4. **Begin Your Adventure**: in the **Library**, give the story a name, describe the world, pick who you play as and press **Start a new story**. Write what you do on **Story**, or press **Continue** to let the story move on.
 
 5. **Come back later**: pick a saved story in the **Library** and press **Load**.
 

@@ -2,7 +2,7 @@ import functools
 import os
 import re
 import time
-from typing import Any, Callable, Iterator, List
+from typing import Any, Callable, Iterator, List, Optional
 
 import gradio as gr
 
@@ -36,6 +36,7 @@ ACTION_PLACEHOLDER = 'What do you do? Put what you say in "quotes"'
 ACTION_HINT = 'Enter on an empty line continues the story. Start with "AI," to ask the game master something outside the story.'
 EMPTY_STORY = 'Start a new story or load a saved one in the Library.'
 SETTING_PREVIEW = 300
+CHARACTER_HINT = 'Saving under a new name makes a new character. A story keeps the character it was started with.'
 # Story names can have underscores, which Markdown would turn into italics
 MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
 
@@ -68,7 +69,7 @@ def _play(game: Game, turn: Iterator[List[Any]], acted: bool = False) -> Iterato
 def _story_title(game: Game) -> str:
     if not game.story:
         return ''
-    return f"## {_escape_markdown(game.story.name)}\nPlaying as {_escape_markdown(game.config.get('character.name'))}"
+    return f"## {_escape_markdown(game.story.name)}\nPlaying as {_escape_markdown(game.story.character['name'])}"
 
 
 def _story_chat(game: Game) -> gr.Chatbot:
@@ -144,13 +145,25 @@ def build_ui(game: Game) -> gr.Blocks:
                     with gr.Column(min_width=260):
                         story_name = gr.Textbox(label='Story name', placeholder='The Lost Crown', max_lines=1)
                         setting = gr.Textbox(label='Setting', lines=4, placeholder='A medieval kingdom on the edge of war...')
+                        play_as = gr.Dropdown(label='Play as', choices=game.characters(), value=None)
                         start_button = gr.Button('Start a new story', variant='primary')
                         import_button = gr.UploadButton('Import a story', file_types=['.json'], size='sm')
 
-            with gr.Tab('Character', id='character'):
-                character_name = gr.Textbox(label='Character name', value=lambda: game.config.get('character.name'))
-                backstory = gr.Textbox(label='Backstory', lines=6, value=lambda: game.config.get('character.backstory'))
-                save_character_button = gr.Button('Save character', variant='primary')
+            with gr.Tab('Characters', id='characters') as characters_tab:
+                characters = gr.Dropdown(label='Character', choices=game.characters(), value=None)
+                with gr.Row():
+                    picture = gr.Image(label='Picture', type='filepath', height=240, width=180, scale=0, min_width=180,
+                                       sources=['upload', 'clipboard'])
+                    with gr.Column():
+                        character_name = gr.Textbox(label='Name', max_lines=1, placeholder='Aria')
+                        backstory = gr.Textbox(label='Backstory', lines=6,
+                                               placeholder='A young thief from the docks, quick with a knife and quicker with a lie...')
+                with gr.Row():
+                    save_character_button = gr.Button('Save character', variant='primary')
+                    new_character_button = gr.Button('New character')
+                    delete_character_button = gr.Button('Delete')
+                    confirm_delete_character_button = gr.Button('Yes, delete it', variant='stop', visible=False)
+                gr.Markdown(CHARACTER_HINT, elem_id='character-hint')
 
             with gr.Tab('Game master', id='settings'):
                 provider = gr.Dropdown(label='Provider', choices=game.providers(), value=None)
@@ -162,8 +175,8 @@ def build_ui(game: Game) -> gr.Blocks:
                 save_ai_button = gr.Button('Save AI settings', variant='primary')
 
         @_show_errors
-        def start(name: str, story_setting: str, story_language: str) -> Any:
-            game.start(name, story_setting, story_language)
+        def start(name: str, story_setting: str, story_language: str, character_name: str) -> Any:
+            game.start(name, story_setting, story_language, character_name)
             return _story_chat(game), _story_title(game), gr.Tabs(selected='play')
 
         def show_stories() -> Any:
@@ -255,10 +268,39 @@ def build_ui(game: Game) -> gr.Blocks:
             return (_story_chat(game), *idle())
 
         @_show_errors
-        def save_character(name: str, character_backstory: str) -> Any:
-            game.save_character(name, character_backstory)
-            gr.Info('Character saved.')
-            return _story_title(game)
+        def show_characters(shown: Optional[str], playing: Optional[str]) -> Any:
+            names = game.characters()
+            selected = game.selected_character()
+            # Keep what the player picked, unless that character is gone
+            shown = shown if shown in names else selected
+            playing = playing if playing in names else selected
+            return gr.Dropdown(choices=names, value=shown), gr.Dropdown(choices=names, value=playing)
+
+        @_show_errors
+        def show_character(name: str) -> Any:
+            delete_buttons = gr.Button(visible=True), gr.Button(visible=False)
+            if not name:
+                return None, '', '', *delete_buttons
+            character_backstory, character_picture = game.character(name)
+            return character_picture, name, character_backstory, *delete_buttons
+
+        def new_character() -> Any:
+            return gr.Dropdown(value=None), None, '', ''
+
+        @_show_errors
+        def save_character(name: str, character_backstory: str, character_picture: str) -> Any:
+            game.save_character(name, character_backstory, character_picture)
+            gr.Info(f"Saved {name.strip()}.")
+            return (gr.Dropdown(choices=game.characters(), value=name.strip()), gr.Dropdown(choices=game.characters(), value=name.strip()),
+                    _story_title(game))
+
+        def ask_to_delete_character() -> Any:
+            return gr.Button(visible=False), gr.Button(visible=True)
+
+        @_show_errors
+        def delete_character(name: str) -> Any:
+            game.delete_character(name)
+            return gr.Dropdown(choices=game.characters(), value=None), gr.Dropdown(choices=game.characters(), value=game.selected_character())
 
         def show_provider(name: str) -> Any:
             # The key itself never goes to the browser, only whether there is one
@@ -282,7 +324,7 @@ def build_ui(game: Game) -> gr.Blocks:
             event.then(idle, None, controls, queue=False)
             return event
 
-        start_event = start_button.click(start, [story_name, setting, language], [chat, story_title, tabs], concurrency_id='story')
+        start_event = start_button.click(start, [story_name, setting, language, play_as], [chat, story_title, tabs], concurrency_id='story')
         playing = [
             play(start_event.success, continue_story, None),
             play(act_button.click, act, action),
@@ -306,7 +348,14 @@ def build_ui(game: Game) -> gr.Blocks:
         duplicate_button.click(duplicate_story, saved_stories, saved_stories)
         import_button.upload(import_story, import_button, saved_stories)
         load_button.click(load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story')
-        save_character_button.click(save_character, [character_name, backstory], story_title)
+        characters_tab.select(show_characters, [characters, play_as], [characters, play_as])
+        library_tab.select(show_characters, [characters, play_as], [characters, play_as])
+        characters.change(show_character, characters,
+                          [picture, character_name, backstory, delete_character_button, confirm_delete_character_button])
+        new_character_button.click(new_character, None, [characters, picture, character_name, backstory], queue=False)
+        save_character_button.click(save_character, [character_name, backstory, picture], [characters, play_as, story_title])
+        delete_character_button.click(ask_to_delete_character, None, [delete_character_button, confirm_delete_character_button], queue=False)
+        confirm_delete_character_button.click(delete_character, characters, [characters, play_as])
         # Switching provider shows its saved address, key and model, saving picks it
         provider.change(show_provider, provider, [base_url, api_key, model])
         model.change(describe_model, [provider, model], model)
@@ -314,5 +363,6 @@ def build_ui(game: Game) -> gr.Blocks:
         ui.load(lambda: game.config.get('ai_settings.provider'), None, provider)
         ui.load(lambda: _story_chat(game), None, chat)
         ui.load(lambda: gr.Dropdown(choices=game.list_stories()), None, saved_stories)
+        ui.load(show_characters, [characters, play_as], [characters, play_as])
 
     return ui

@@ -80,7 +80,8 @@
     },
     "application_paths": {
         "stories_dir": "data/chats",
-        "trash_dir": "data/trash"
+        "trash_dir": "data/trash",
+        "characters_dir": "data/characters"
     },
     "user_messages": {
         "error_rate_limit": "This provider's free limit is used up for now. Wait a while or pick another provider in Game master.",
@@ -94,7 +95,9 @@
         "error_import": "That file isn't a TaleWeaver story, or it's broken.",
         "error_no_story": "Start or load a story first.",
         "error_too_far_back": "That's as far back as Retry and Undo go, the older part is already in the game master's memory.",
-        "error_character_name": "Your character needs a name.",
+        "error_character_name": "Use up to 50 letters, numbers, spaces and dashes for the character's name.",
+        "error_character_not_found": "Pick a character to play, or make one in Characters.",
+        "error_picture": "That picture couldn't be opened, try a PNG or JPG.",
         "error_translation": "Couldn't translate the story right now, so it's kept in its own language. Try again later."
     }
 }

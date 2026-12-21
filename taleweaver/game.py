@@ -3,6 +3,7 @@ import re
 import shutil
 import tempfile
 import threading
+from dataclasses import asdict
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 
 import openai
@@ -10,6 +11,7 @@ import requests
 from deep_translator import GoogleTranslator
 from deep_translator.exceptions import NotValidLength, RequestError, TooManyRequests, TranslationNotFound
 
+from taleweaver.character import Character, character_exists, delete_character, list_characters, picture_path, remove_picture, save_picture
 from taleweaver.config import Config
 from taleweaver.memory import fold, merge_chapters, prune_facts, story_memory
 from taleweaver.story import Story, free_name, is_valid_name, last_played, list_stories, story_exists, story_file, trash_story
@@ -41,6 +43,17 @@ class Game:
         self.config = config
         self.story: Optional[Story] = None
         self.storyteller = self._initialize_storyteller()
+        self._add_first_character()
+
+    def _add_first_character(self) -> None:
+        # Before the character list there was one character in the settings
+        if list_characters(self._characters_dir()):
+            return
+        # The name is a file name now, so D'Artagnan becomes DArtagnan
+        name = re.sub(r'[^\w -]', '', self.config.get('character.name')).strip()[:50]
+        if is_valid_name(name):
+            Character(name, self.config.get('character.backstory')).save(self._characters_dir())
+            self.config.set('character.name', name)
 
     def _initialize_storyteller(self) -> Union[Storyteller, OllamaStoryteller]:
         provider = self.config.get('ai_settings.provider')
@@ -74,14 +87,17 @@ class Game:
     def list_stories(self) -> List[str]:
         return list_stories(self._stories_dir())
 
-    def start(self, name: str, setting: str, language: str) -> None:
+    def start(self, name: str, setting: str, language: str, character_name: str) -> None:
         name = name.strip()
         if not is_valid_name(name):
             raise GameError(self._message('error_story_name'))
         if story_exists(self._stories_dir(), name):
             raise GameError(self._message('error_story_exists'))
+        character = self._load_character(character_name)
+        # The next new story starts with the same one
+        self.config.set('character.name', character.name)
         # Saved with its first reply, so a failed one leaves no empty story behind
-        self.story = Story(name, setting, self._language_code(language))
+        self.story = Story(name, setting, self._language_code(language), asdict(character))
         logger.info(f"Started story {name}")
 
     def story_info(self, name: str) -> Tuple[str, int, float]:
@@ -169,6 +185,8 @@ class Game:
                 raise GameError(self._message('error_translation'))
             story.language = language_code
             story.save(self._stories_dir())
+        if not story.character:
+            story.character = self._old_story_character()
         self.story = story
         logger.info(f"Loaded story {name}")
 
@@ -226,11 +244,43 @@ class Game:
         if story.chat:
             story.save(self._stories_dir())
 
-    def save_character(self, name: str, backstory: str) -> None:
-        if not name.strip():
+    def characters(self) -> List[str]:
+        return list_characters(self._characters_dir())
+
+    def selected_character(self) -> Optional[str]:
+        name = self.config.get('character.name')
+        return name if character_exists(self._characters_dir(), name) else None
+
+    def character(self, name: str) -> Tuple[str, Optional[str]]:
+        return self._load_character(name).backstory, picture_path(self._characters_dir(), name)
+
+    def save_character(self, name: str, backstory: str, picture: Optional[str]) -> None:
+        name = name.strip()
+        if not is_valid_name(name):
             raise GameError(self._message('error_character_name'))
-        self.config.set('character.name', name.strip())
-        self.config.set('character.backstory', backstory)
+        # The picture first, so a broken one doesn't leave a half-saved character
+        os.makedirs(self._characters_dir(), exist_ok=True)
+        if picture:
+            try:
+                save_picture(self._characters_dir(), name, picture)
+            except (OSError, ValueError) as e:
+                logger.error(f"Failed to save the picture of {name}: {e}")
+                raise GameError(self._message('error_picture'))
+        else:
+            remove_picture(self._characters_dir(), name)
+        Character(name, backstory).save(self._characters_dir())
+        self.config.set('character.name', name)
+        # Fixing the backstory of the one being played shows in this story right away
+        if self.story and self.story.character.get('name') == name:
+            self.story.character = {'name': name, 'backstory': backstory}
+            if self.story.chat:
+                self.story.save(self._stories_dir())
+        logger.info(f"Saved character {name}")
+
+    def delete_character(self, name: str) -> None:
+        self._load_character(name)
+        delete_character(self._characters_dir(), name)
+        logger.info(f"Deleted character {name}")
 
     def save_ai_settings(self, provider: str, base_url: str, api_key: str, model: str, system_prompt: str) -> None:
         # The openai client won't even start without a key
@@ -322,7 +372,7 @@ class Game:
         story = self._current_story()
         # The rules go last, small models follow what's closest to their reply
         return (f"Setting: {story.setting}\n"
-                f"Main character: {self.config.get('character.name')}. {self.config.get('character.backstory')}\n"
+                f"Main character: {story.character['name']}. {story.character['backstory']}\n"
                 f"{story_memory(story.facts, story.chapters)}\n\n"
                 f"{self.config.get('ai_settings.system_prompt')}")
 
@@ -331,7 +381,7 @@ class Game:
         # A question to the game master gets a plain answer, not the story rules
         if request.lstrip().lower().startswith(QUESTION_PREFIX):
             return messages
-        reminder = self.config.get('ai_settings.turn_reminder').format(name=self.config.get('character.name'))
+        reminder = self.config.get('ai_settings.turn_reminder').format(name=self._current_story().character['name'])
         # Only sent, never saved, or the memory would fold it into the story
         return messages[:-1] + [{'role': 'user', 'content': f"{request}\n{reminder}"}]
 
@@ -374,6 +424,22 @@ class Game:
             logger.error(f"Failed to read story {name}: {e}")
             raise GameError(self._message('error_story_broken'))
 
+    def _load_character(self, name: Optional[str]) -> Character:
+        if not name or not character_exists(self._characters_dir(), name):
+            raise GameError(self._message('error_character_not_found'))
+        try:
+            return Character.load(self._characters_dir(), name)
+        except (ValueError, TypeError) as e:
+            logger.error(f"Failed to read character {name}: {e}")
+            raise GameError(self._message('error_character_not_found'))
+
+    def _old_story_character(self) -> Dict[str, str]:
+        # A save from before characters were kept with the story gets the one picked now
+        name = self.selected_character()
+        if name:
+            return asdict(self._load_character(name))
+        return {'name': self.config.get('character.name'), 'backstory': self.config.get('character.backstory')}
+
     def _current_story(self) -> Story:
         if self.story is None:
             raise GameError(self._message('error_no_story'))
@@ -381,6 +447,9 @@ class Game:
 
     def _language_code(self, language: str) -> str:
         return self.config.get('game_options.languages')[language]
+
+    def _characters_dir(self) -> str:
+        return self.config.get('application_paths.characters_dir')
 
     def _stories_dir(self) -> str:
         return self.config.get('application_paths.stories_dir')
@@ -393,6 +462,10 @@ class Game:
 
 
 def _is_story(story: Story) -> bool:
+    character = story.character
+    # Empty in saves from before characters, the one picked now fills it in on load
+    if not isinstance(character, dict) or (character and not all(isinstance(character.get(key), str) for key in ('name', 'backstory'))):
+        return False
     texts = [story.name, story.setting, story.language]
     lists = [story.facts, story.chapters, story.messages, story.chat]
     if not all(isinstance(text, str) for text in texts) or not all(isinstance(items, list) for items in lists):
