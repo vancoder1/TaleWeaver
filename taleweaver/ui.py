@@ -1,7 +1,7 @@
 import functools
 import os
 import re
-from typing import Any, Callable
+from typing import Any, Callable, Iterator, List
 
 import gradio as gr
 
@@ -48,6 +48,19 @@ def _show_errors(callback: Callable) -> Callable:
     return wrapper
 
 
+def _play(game: Game, turn: Iterator[List[Any]], acted: bool = False) -> Iterator[Any]:
+    chat = gr.skip()
+    try:
+        for chat in turn:
+            yield chat, gr.skip()
+    except GameError as e:
+        yield _story_chat(game), gr.skip()
+        raise gr.Error(str(e))
+    # Only now, so after Stop or an error the action is still there to send again
+    if acted:
+        yield chat, ''
+
+
 def _story_title(game: Game) -> str:
     if not game.story:
         return ''
@@ -85,6 +98,8 @@ def build_ui(game: Game) -> gr.Blocks:
                 with gr.Row(equal_height=True, elem_id='actions'):
                     action = gr.Textbox(show_label=False, placeholder='What do you do?', max_lines=1, scale=1, min_width=200, container=False, elem_id='action')
                     act_button = gr.Button('Act', variant='primary', scale=0, min_width=80)
+                    # In Act's place, so a click that comes as the reply ends doesn't hit Continue
+                    stop_button = gr.Button('Stop', scale=0, min_width=80, visible=False)
                     continue_button = gr.Button('Continue', scale=0, min_width=80)
 
             with gr.Tab('Library', id='library') as library_tab:
@@ -130,17 +145,25 @@ def build_ui(game: Game) -> gr.Blocks:
                 return gr.skip()
             return game.story_language(name) or gr.skip()
 
-        @_show_errors
         def act(text: str) -> Any:
             if not text.strip():
-                return gr.skip(), gr.skip()
-            game.act(text)
-            return game.story.chat, ''
+                yield gr.skip(), gr.skip()
+                return
+            yield from _play(game, game.act(text), True)
 
-        @_show_errors
         def continue_story() -> Any:
-            game.continue_story()
-            return game.story.chat
+            yield from _play(game, game.continue_story())
+
+        def busy() -> Any:
+            # The box too, or Enter would queue a turn that Stop can't reach
+            return gr.Button(visible=False), gr.Button(interactive=False), gr.Button(visible=True), gr.Textbox(interactive=False)
+
+        def idle() -> Any:
+            return gr.Button(visible=True), gr.Button(interactive=True), gr.Button(visible=False), gr.Textbox(interactive=True)
+
+        def stop() -> Any:
+            # The half-written reply was never saved, so the screen goes back to the save
+            return (_story_chat(game), *idle())
 
         @_show_errors
         def save_character(name: str, character_backstory: str) -> Any:
@@ -158,17 +181,27 @@ def build_ui(game: Game) -> gr.Blocks:
             game.save_ai_settings(name, address, key, model_name, prompt)
             gr.Info('AI settings saved.')
 
-        # One story is played at a time, so these never run side by side
-        start_button.click(start, [story_name, setting, language], [chat, story_title, tabs], concurrency_id='story').success(
-            continue_story, None, chat, concurrency_id='story')
+        controls = [act_button, continue_button, stop_button, action]
+
+        def play(trigger: Callable, callback: Callable, inputs: Any) -> Any:
+            # One story is played at a time, so these never run side by side
+            event = trigger(busy, None, controls, queue=False).then(callback, inputs, [chat, action], concurrency_id='story')
+            event.then(idle, None, controls, queue=False)
+            return event
+
+        start_event = start_button.click(start, [story_name, setting, language], [chat, story_title, tabs], concurrency_id='story')
+        playing = [
+            play(start_event.success, continue_story, None),
+            play(act_button.click, act, action),
+            play(action.submit, act, action),
+            play(continue_button.click, continue_story, None),
+        ]
+        stop_button.click(stop, None, [chat, *controls], cancels=playing, queue=False)
         # A new story is only saved with its first reply, which can come from Continue or Act
         library_tab.select(show_stories, None, saved_stories)
         # Picking a story only shows its language, translating waits for Load
         saved_stories.change(show_story_language, saved_stories, language)
         load_button.click(load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story')
-        act_button.click(act, action, [chat, action], concurrency_id='story')
-        action.submit(act, action, [chat, action], concurrency_id='story')
-        continue_button.click(continue_story, None, chat, concurrency_id='story')
         save_character_button.click(save_character, [character_name, backstory], story_title)
         # Switching provider shows its saved address, key and model, saving picks it
         provider.change(show_provider, provider, [base_url, api_key, model])
