@@ -28,7 +28,16 @@ QUESTION_PREFIX = 'ai,'
 OLLAMA = 'Ollama'
 # deep-translator has no timeout of its own and can hang on a bad connection
 TRANSLATION_TIMEOUT = 20
-TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError)
+TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError,
+                      UnicodeError)
+# Google's address takes about 9 KB, a byte is at most 3 characters in it
+TRANSLATION_PIECE_BYTES = 2700
+# 65 to 135 KB, more is a whole book that would take minutes of requests
+MAX_TRANSLATION_PIECES = 50
+# A paragraph, else a sentence with the quotes that close it, else a word
+PIECE_ENDS = [re.compile(r'\n'), re.compile(r'[.!?…]["”’*_)\]]*\s|[。！？][」』”）]*'), re.compile(r'\s')]
+# Chinese and Japanese sentences have no space between them, the rest do
+NO_SPACE_LANGUAGES = ('zh-CN', 'ja')
 # A real save is well under a megabyte, this only keeps out the wrong file
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
 # A whole imported book in one message would go to the game master every turn
@@ -517,8 +526,22 @@ class Game:
     def _translate_or_raise(self, text: str, source: str, target: str) -> str:
         if source == target:
             return text
+        translated = ''
+        for piece in _pieces(text):
+            # A cut after 。 leaves no space, but an English translation needs one
+            if translated and not translated[-1].isspace() and target not in NO_SPACE_LANGUAGES:
+                translated += ' '
+            translated += self._translate_piece(piece, source, target)
+        return translated
+
+    def _translate_piece(self, piece: str, source: str, target: str) -> str:
+        words = piece.strip()
+        if not words:
+            return piece
         # Text with no words in it comes back as None
-        return _call_with_timeout(lambda: self._translate_with_google(text, source, target), TRANSLATION_TIMEOUT) or text
+        translated = _call_with_timeout(lambda: self._translate_with_google(words, source, target), TRANSLATION_TIMEOUT) or words
+        # Google drops the line breaks around it, they keep the paragraphs apart
+        return piece[:len(piece) - len(piece.lstrip())] + translated + piece[len(piece.rstrip()):]
 
     def _translate_message(self, message: Dict[str, str], source: str, target: str) -> Dict[str, str]:
         return {'role': message['role'], 'content': self._translate_or_raise(message['content'], source, target)}
@@ -626,6 +649,33 @@ def _export_dir() -> str:
 def _trim_unfinished(reply: str) -> str:
     full = FULL_SENTENCES.match(reply.rstrip())
     return full.group(0) if full else reply
+
+
+def _pieces(text: str) -> List[str]:
+    pieces = []
+    start = 0
+    while start < len(text):
+        # A character is a byte or more, so this many always fill the bytes
+        window = text[start:start + TRANSLATION_PIECE_BYTES]
+        piece = window.encode('utf-8')[:TRANSLATION_PIECE_BYTES].decode('utf-8', 'ignore')
+        if start + len(piece) < len(text):
+            piece = piece[:_cut(piece)]
+        pieces.append(piece)
+        start += len(piece)
+        if len(pieces) > MAX_TRANSLATION_PIECES:
+            raise NotValidLength(f"{len(text)} characters", 0, MAX_TRANSLATION_PIECES * TRANSLATION_PIECE_BYTES // 2)
+    return pieces
+
+
+def _cut(piece: str) -> int:
+    # Only in the second half, so the pieces stay big
+    half = len(piece) // 2
+    for end in PIECE_ENDS:
+        found = [match.end() for match in end.finditer(piece, half)]
+        if found:
+            return found[-1]
+    # Chinese and Japanese without a sentence end in sight
+    return len(piece)
 
 
 def _call_with_timeout(function: Callable[[], Any], timeout: float) -> Any:
