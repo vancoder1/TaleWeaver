@@ -79,7 +79,8 @@
         }
     },
     "application_paths": {
-        "stories_dir": "data/chats"
+        "stories_dir": "data/chats",
+        "trash_dir": "data/trash"
     },
     "user_messages": {
         "error_rate_limit": "This provider's free limit is used up for now. Wait a while or pick another provider in Game master.",
@@ -90,6 +91,7 @@
         "error_story_exists": "There's already a story with that name. Load it or pick another name.",
         "error_story_not_found": "There's no saved story with that name.",
         "error_story_broken": "That story's save file is broken and can't be loaded.",
+        "error_import": "That file isn't a TaleWeaver story, or it's broken.",
         "error_no_story": "Start or load a story first.",
         "error_too_far_back": "That's as far back as Retry and Undo go, the older part is already in the game master's memory.",
         "error_character_name": "Your character needs a name.",

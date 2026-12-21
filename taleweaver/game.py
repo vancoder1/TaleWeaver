@@ -1,4 +1,7 @@
+import os
 import re
+import shutil
+import tempfile
 import threading
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 
@@ -9,7 +12,7 @@ from deep_translator.exceptions import NotValidLength, RequestError, TooManyRequ
 
 from taleweaver.config import Config
 from taleweaver.memory import fold, merge_chapters, prune_facts, story_memory
-from taleweaver.story import Story, is_valid_name, list_stories, story_exists
+from taleweaver.story import Story, free_name, is_valid_name, last_played, list_stories, story_exists, story_file, trash_story
 from taleweaver.storyteller import OllamaStoryteller, Storyteller
 
 from loguru import logger
@@ -21,6 +24,10 @@ OLLAMA = 'Ollama'
 # deep-translator has no timeout of its own and can hang on a bad connection
 TRANSLATION_TIMEOUT = 20
 TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError)
+# A real save is well under a megabyte, this only keeps out the wrong file
+MAX_IMPORT_BYTES = 20 * 1024 * 1024
+EXPORT_DIR = os.path.join(tempfile.gettempdir(), 'taleweaver')
+ROLES = ('user', 'assistant')
 # Up to the last full sentence, with the quotes or bold that close it
 FULL_SENTENCES = re.compile(r'.*[.!?…]["”’*_)\]]*(?=\s|$)', re.DOTALL)
 
@@ -76,6 +83,75 @@ class Game:
         # Saved with its first reply, so a failed one leaves no empty story behind
         self.story = Story(name, setting, self._language_code(language))
         logger.info(f"Started story {name}")
+
+    def story_info(self, name: str) -> Tuple[str, int, float]:
+        story = self._load_story(name)
+        replies = sum(1 for message in story.chat if message['role'] == 'assistant')
+        return story.setting, replies, last_played(self._stories_dir(), name)
+
+    def delete_story(self, name: str) -> None:
+        self._load_story(name)
+        trash_story(self._stories_dir(), self.config.get('application_paths.trash_dir'), name)
+        if self.story and self.story.name == name:
+            self.story = None
+        logger.info(f"Moved story {name} to the trash")
+
+    def rename_story(self, name: str, new_name: str) -> None:
+        story = self._load_story(name)
+        new_name = new_name.strip()
+        if not is_valid_name(new_name):
+            raise GameError(self._message('error_story_name'))
+        # Windows sees "cave" and "Cave" as the same file, so only the case can change
+        if story_exists(self._stories_dir(), new_name) and new_name.lower() != name.lower():
+            raise GameError(self._message('error_story_exists'))
+        os.replace(story_file(self._stories_dir(), name), story_file(self._stories_dir(), new_name))
+        story.name = new_name
+        story.save(self._stories_dir())
+        if self.story and self.story.name == name:
+            self.story.name = new_name
+        logger.info(f"Renamed story {name} to {new_name}")
+
+    def duplicate_story(self, name: str) -> str:
+        story = self._load_story(name)
+        story.name = free_name(self._stories_dir(), name)
+        story.save(self._stories_dir())
+        logger.info(f"Copied story {name} to {story.name}")
+        return story.name
+
+    def import_story(self, path: str) -> str:
+        if os.path.getsize(path) > MAX_IMPORT_BYTES:
+            raise GameError(self._message('error_import'))
+        try:
+            story = Story.read(path)
+        except (ValueError, TypeError) as e:
+            logger.error(f"Failed to import {path}: {e}")
+            raise GameError(self._message('error_import'))
+        if not _is_story(story):
+            logger.error(f"Failed to import {path}, it isn't a story")
+            raise GameError(self._message('error_import'))
+        # Never over a saved story, an import only ever adds one
+        name = story.name.strip() if is_valid_name(story.name.strip()) else os.path.splitext(os.path.basename(path))[0]
+        story.name = free_name(self._stories_dir(), re.sub(r'[^\w -]', '', name) or 'Imported story')
+        story.save(self._stories_dir())
+        logger.info(f"Imported story {story.name}")
+        return story.name
+
+    def export_story(self, name: str) -> str:
+        self._load_story(name)
+        path = os.path.join(_export_dir(), f"{name}.json")
+        shutil.copyfile(story_file(self._stories_dir(), name), path)
+        return path
+
+    def export_text(self, name: str) -> str:
+        story = self._load_story(name)
+        lines = [story.name, '', story.setting.strip(), '']
+        for message in story.chat:
+            # The player's lines stand out like in the game, the rest reads like a book
+            lines += [f"> {message['content'].strip()}" if message['role'] == 'user' else message['content'].strip(), '']
+        path = os.path.join(_export_dir(), f"{name}.txt")
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write('\n'.join(lines))
+        return path
 
     def story_language(self, name: str) -> Optional[str]:
         language_code = self._load_story(name).language
@@ -314,6 +390,21 @@ class Game:
 
     def _message(self, key: str) -> str:
         return self.config.get(f'user_messages.{key}')
+
+
+def _is_story(story: Story) -> bool:
+    texts = [story.name, story.setting, story.language]
+    lists = [story.facts, story.chapters, story.messages, story.chat]
+    if not all(isinstance(text, str) for text in texts) or not all(isinstance(items, list) for items in lists):
+        return False
+    messages = story.messages + story.chat
+    return (all(isinstance(text, str) for text in story.facts + story.chapters)
+            and all(isinstance(m, dict) and m.get('role') in ROLES and isinstance(m.get('content'), str) for m in messages))
+
+
+def _export_dir() -> str:
+    os.makedirs(EXPORT_DIR, exist_ok=True)
+    return EXPORT_DIR
 
 
 def _trim_unfinished(reply: str) -> str:
