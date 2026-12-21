@@ -90,8 +90,9 @@ def apply_changes(facts: List[str], changes: Dict[str, Any]) -> List[str]:
     removed = [number for number in _list(changes, 'remove') if _is_number(number, facts) and number not in changed]
     removed = set(list(dict.fromkeys(removed))[:MAX_FACT_CHANGES])
     facts = [fact for number, fact in enumerate(facts, 1) if number not in removed]
-    added = [fact.strip() for fact in _list(changes, 'add') if _is_text(fact)]
-    return facts + added[:MAX_FACT_CHANGES]
+    added = list(dict.fromkeys(fact.strip() for fact in _list(changes, 'add') if _is_text(fact) and fact.strip() not in facts))
+    # Adding to an empty bible can't break it, and an old save's summary has many facts at once
+    return facts + added[:MAX_FACT_CHANGES if facts else MAX_FACTS]
 
 
 def story_memory(facts: List[str], chapters: List[str]) -> str:
