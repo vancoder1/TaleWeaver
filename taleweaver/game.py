@@ -71,6 +71,10 @@ class Game:
             self.config.set('character.name', name)
 
     def _initialize_storyteller(self) -> Union[Storyteller, OllamaStoryteller]:
+        # An update can drop the provider the player picked, then it's the default again
+        if self.config.get('ai_settings.provider') not in self.providers():
+            logger.error(f"Failed to find provider {self.config.get('ai_settings.provider')}, using the default")
+            self.config.set('ai_settings.provider', self.config.defaults['ai_settings']['provider'])
         provider = self.config.get('ai_settings.provider')
         base_url, api_key, model = self.provider_settings(provider)
         if provider == OLLAMA:
@@ -430,10 +434,12 @@ class Game:
         yield chat
         messages = history + [{'role': 'user', 'content': request}]
         reply = ''
-        for reply in self._tell(messages, chat):
+        # Saving the AI settings meanwhile changes self.storyteller, this reply ends on its own
+        storyteller = self.storyteller
+        for reply in self._tell(storyteller, messages, chat):
             # Other languages wait for the translation, but still yield so Stop can cut in
             yield chat + [{'role': 'assistant', 'content': reply}] if story.language == 'en' else chat
-        if self.storyteller.cut_off:
+        if storyteller.cut_off:
             reply = _trim_unfinished(reply)
         # Only now, so a failed or stopped reply leaves the story as it was
         story.messages = messages + [{'role': 'assistant', 'content': reply}]
@@ -441,10 +447,11 @@ class Game:
         story.save(self._stories_dir())
         yield story.chat
 
-    def _tell(self, messages: List[Dict[str, str]], chat: List[Dict[str, str]]) -> Iterator[str]:
+    def _tell(self, storyteller: Union[Storyteller, OllamaStoryteller], messages: List[Dict[str, str]],
+              chat: List[Dict[str, str]]) -> Iterator[str]:
         reply = ''
         try:
-            for piece in self.storyteller.stream(self._system_prompt(messages, chat), self._with_reminder(messages)):
+            for piece in storyteller.stream(self._system_prompt(messages, chat), self._with_reminder(messages)):
                 reply += piece
                 yield reply
         except (openai.AuthenticationError, openai.PermissionDeniedError) as e:
