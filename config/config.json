@@ -22,7 +22,7 @@
             "Google AI Studio": {
                 "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
                 "api_key": "YOUR_GOOGLE_API_KEY",
-                "model": "gemma-4-31b-it",
+                "model": "gemma-4-26b-a4b-it",
                 "extra_body": {
                     "gemma-4-31b-it": {"extra_body": {"google": {"thinking_config": {"thinking_level": "minimal"}}}},
                     "gemma-4-26b-a4b-it": {"extra_body": {"google": {"thinking_config": {"thinking_level": "minimal"}}}}
