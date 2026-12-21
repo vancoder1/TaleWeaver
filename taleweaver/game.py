@@ -28,9 +28,14 @@ QUESTION_PREFIX = 'ai,'
 OLLAMA = 'Ollama'
 # deep-translator has no timeout of its own and can hang on a bad connection
 TRANSLATION_TIMEOUT = 20
-TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError)
-# Google's address only takes about 9 KB, and a letter is up to 9 characters in it
-TRANSLATION_PIECE_BYTES = 2000
+TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError,
+                      UnicodeError)
+# Google's address only takes about 9 KB, and each byte is at most 3 characters in it
+TRANSLATION_PIECE_BYTES = 2700
+# About 130 KB, more is a whole book that would take minutes of requests
+MAX_TRANSLATION_PIECES = 50
+# A paragraph, else a sentence, else a word, so the cut doesn't fall inside a sentence
+PIECE_ENDS = (('\n',), ('. ', '! ', '? ', '… ', '。', '！', '？'), (' ',))
 # A real save is well under a megabyte, this only keeps out the wrong file
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
 # A whole imported book in one message would go to the game master every turn
@@ -640,15 +645,29 @@ def _trim_unfinished(reply: str) -> str:
 
 def _pieces(text: str) -> List[str]:
     pieces = []
-    while text:
-        piece = text.encode('utf-8')[:TRANSLATION_PIECE_BYTES].decode('utf-8', 'ignore')
-        # Cut after a space or line break, Chinese and Japanese have none, so anywhere there
-        space = max(piece.rfind(' '), piece.rfind('\n'))
-        if len(piece) < len(text) and space > 0:
-            piece = piece[:space + 1]
+    start = 0
+    while start < len(text):
+        # A character is a byte or more, so this many always fill the bytes
+        window = text[start:start + TRANSLATION_PIECE_BYTES]
+        piece = window.encode('utf-8')[:TRANSLATION_PIECE_BYTES].decode('utf-8', 'ignore')
+        if start + len(piece) < len(text):
+            piece = piece[:_cut(piece)]
         pieces.append(piece)
-        text = text[len(piece):]
+        start += len(piece)
+        if len(pieces) > MAX_TRANSLATION_PIECES:
+            raise NotValidLength(text[:50], 0, MAX_TRANSLATION_PIECES * TRANSLATION_PIECE_BYTES)
     return pieces
+
+
+def _cut(piece: str) -> int:
+    # Only in the second half, so the pieces stay big
+    half = len(piece) // 2
+    for ends in PIECE_ENDS:
+        found = [piece.rfind(end, half) + len(end) for end in ends if piece.find(end, half) != -1]
+        if found:
+            return max(found)
+    # Chinese and Japanese without a sentence end in sight
+    return len(piece)
 
 
 def _call_with_timeout(function: Callable[[], Any], timeout: float) -> Any:
