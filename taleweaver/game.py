@@ -29,6 +29,8 @@ OLLAMA = 'Ollama'
 # deep-translator has no timeout of its own and can hang on a bad connection
 TRANSLATION_TIMEOUT = 20
 TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError)
+# Google's address only takes about 9 KB, and a letter is up to 9 characters in it
+TRANSLATION_PIECE_BYTES = 2000
 # A real save is well under a megabyte, this only keeps out the wrong file
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
 # A whole imported book in one message would go to the game master every turn
@@ -517,8 +519,16 @@ class Game:
     def _translate_or_raise(self, text: str, source: str, target: str) -> str:
         if source == target:
             return text
+        return ''.join(self._translate_piece(piece, source, target) for piece in _pieces(text))
+
+    def _translate_piece(self, piece: str, source: str, target: str) -> str:
+        words = piece.strip()
+        if not words:
+            return piece
         # Text with no words in it comes back as None
-        return _call_with_timeout(lambda: self._translate_with_google(text, source, target), TRANSLATION_TIMEOUT) or text
+        translated = _call_with_timeout(lambda: self._translate_with_google(words, source, target), TRANSLATION_TIMEOUT) or words
+        # Google drops the spaces and line breaks around it, and they keep the paragraphs apart
+        return piece[:len(piece) - len(piece.lstrip())] + translated + piece[len(piece.rstrip()):]
 
     def _translate_message(self, message: Dict[str, str], source: str, target: str) -> Dict[str, str]:
         return {'role': message['role'], 'content': self._translate_or_raise(message['content'], source, target)}
@@ -626,6 +636,19 @@ def _export_dir() -> str:
 def _trim_unfinished(reply: str) -> str:
     full = FULL_SENTENCES.match(reply.rstrip())
     return full.group(0) if full else reply
+
+
+def _pieces(text: str) -> List[str]:
+    pieces = []
+    while text:
+        piece = text.encode('utf-8')[:TRANSLATION_PIECE_BYTES].decode('utf-8', 'ignore')
+        # Cut after a space or line break, Chinese and Japanese have none, so anywhere there
+        space = max(piece.rfind(' '), piece.rfind('\n'))
+        if len(piece) < len(text) and space > 0:
+            piece = piece[:space + 1]
+        pieces.append(piece)
+        text = text[len(piece):]
+    return pieces
 
 
 def _call_with_timeout(function: Callable[[], Any], timeout: float) -> Any:
