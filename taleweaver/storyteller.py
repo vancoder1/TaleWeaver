@@ -9,8 +9,10 @@ OLLAMA_TIMEOUT = 600
 
 
 class Storyteller:
-    def __init__(self, base_url: str, api_key: str, model: str):
+    def __init__(self, base_url: str, api_key: str, model: str, extra_body: Dict[str, Any]):
         self.model = model
+        # Settings only that model knows, Google's sit in an extra_body of their own inside this one
+        self.extra_body = extra_body
         self.client = self._initialize_client(base_url, api_key)
 
     def _initialize_client(self, base_url: str, api_key: str) -> OpenAI:
@@ -22,6 +24,7 @@ class Storyteller:
         response = self.client.chat.completions.create(
             model=self.model,
             messages=[{'role': 'system', 'content': system_prompt}, *messages],
+            extra_body=self.extra_body,
         )
         # Some free providers answer with no choices at all, the game treats it as empty
         return response.choices[0].message.content if response.choices else ''
@@ -32,6 +35,7 @@ class Storyteller:
         with self.client.chat.completions.create(
             model=self.model,
             messages=[{'role': 'system', 'content': system_prompt}, *messages],
+            extra_body=self.extra_body,
             stream=True,
         ) as response:
             for chunk in response:

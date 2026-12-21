@@ -22,17 +22,27 @@
             "Google AI Studio": {
                 "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
                 "api_key": "YOUR_GOOGLE_API_KEY",
-                "model": "gemma-4-31b-it"
+                "model": "gemma-4-26b-a4b-it",
+                "extra_body": {
+                    "gemma-4-31b-it": {"extra_body": {"google": {"thinking_config": {"thinking_level": "minimal"}}}},
+                    "gemma-4-26b-a4b-it": {"extra_body": {"google": {"thinking_config": {"thinking_level": "minimal"}}}}
+                }
             },
             "NVIDIA": {
                 "base_url": "https://integrate.api.nvidia.com/v1",
                 "api_key": "YOUR_NVIDIA_API_KEY",
-                "model": "z-ai/glm-5.3-flash"
+                "model": "z-ai/glm-5.3-flash",
+                "extra_body": {
+                    "z-ai/glm-5.3-flash": {"chat_template_kwargs": {"enable_thinking": false}}
+                }
             },
             "Cloudflare": {
                 "base_url": "https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai/v1",
                 "api_key": "YOUR_CLOUDFLARE_API_TOKEN",
-                "model": "@cf/zai-org/glm-4.7-flash"
+                "model": "@cf/zai-org/glm-4.7-flash",
+                "extra_body": {
+                    "@cf/zai-org/glm-4.7-flash": {"chat_template_kwargs": {"enable_thinking": false}}
+                }
             }
         },
         "recent_messages": 6,
