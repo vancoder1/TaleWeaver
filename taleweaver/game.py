@@ -146,7 +146,7 @@ class Game:
         path = story_file(self._stories_dir(), name)
         new_path = story_file(self._stories_dir(), new_name)
         # Windows sees "cave" and "Cave" as the same file, Linux as two stories
-        if os.path.exists(new_path) and not os.path.samefile(path, new_path):
+        if os.path.exists(new_path) and not (new_name.lower() == name.lower() and os.path.samefile(path, new_path)):
             raise GameError(self._message('error_story_exists'))
         os.replace(path, new_path)
         story.name = new_name
