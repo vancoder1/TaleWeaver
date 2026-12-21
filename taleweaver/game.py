@@ -176,7 +176,7 @@ class Game:
     def _tell(self, messages: List[Dict[str, str]]) -> Iterator[str]:
         reply = ''
         try:
-            for piece in self.storyteller.stream(self._system_prompt(), messages):
+            for piece in self.storyteller.stream(self._system_prompt(), self._with_reminder(messages)):
                 reply += piece
                 yield reply
         except (openai.AuthenticationError, openai.PermissionDeniedError) as e:
@@ -226,10 +226,20 @@ class Game:
 
     def _system_prompt(self) -> str:
         story = self._current_story()
-        return (f"{self.config.get('ai_settings.system_prompt')}\n"
-                f"Setting: {story.setting}\n"
+        # The rules go last, small models follow what's closest to their reply
+        return (f"Setting: {story.setting}\n"
                 f"Main character: {self.config.get('character.name')}. {self.config.get('character.backstory')}\n"
-                f"{story_memory(story.facts, story.chapters)}")
+                f"{story_memory(story.facts, story.chapters)}\n\n"
+                f"{self.config.get('ai_settings.system_prompt')}")
+
+    def _with_reminder(self, messages: List[Dict[str, str]]) -> List[Dict[str, str]]:
+        request = messages[-1]['content']
+        # A question to the game master gets a plain answer, not the story rules
+        if request.lstrip().lower().startswith('ai,'):
+            return messages
+        reminder = self.config.get('ai_settings.turn_reminder').format(name=self.config.get('character.name'))
+        # Only sent, never saved, or the memory would fold it into the story
+        return messages[:-1] + [{'role': 'user', 'content': f"{request}\n{reminder}"}]
 
     def _message_index(self, chat_index: int) -> Optional[int]:
         story = self._current_story()
