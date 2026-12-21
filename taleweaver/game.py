@@ -125,6 +125,15 @@ class Game:
             story.messages[message_index] = {'role': story.chat[index]['role'], 'content': self._translate(text, story.language, 'en')}
         story.save(self._stories_dir())
 
+    def edit_setting(self, setting: str) -> None:
+        story = self._current_story()
+        if not setting.strip():
+            return
+        story.setting = setting
+        # A new story is only saved with its first reply
+        if story.chat:
+            story.save(self._stories_dir())
+
     def save_character(self, name: str, backstory: str) -> None:
         if not name.strip():
             raise GameError(self._message('error_character_name'))

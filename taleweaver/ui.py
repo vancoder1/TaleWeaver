@@ -32,7 +32,6 @@ KEY_SAVED = 'Saved, type a new one to change it'
 KEY_MISSING = 'Paste your key here'
 KEY_NOT_NEEDED = 'Not needed for Ollama'
 EMPTY_STORY = 'Start a new story or load a saved one in the Library.'
-WAITING_STORY = "The story hasn't started yet. Press Continue if nothing comes."
 # Story names can have underscores, which Markdown would turn into italics
 MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
 
@@ -49,16 +48,17 @@ def _show_errors(callback: Callable) -> Callable:
 
 
 def _play(game: Game, turn: Iterator[List[Any]], acted: bool = False) -> Iterator[Any]:
-    chat = gr.skip()
+    shown = gr.skip()
     try:
         for chat in turn:
-            yield chat, gr.skip()
+            shown = _with_setting(game, chat)
+            yield shown, gr.skip()
     except GameError as e:
         yield _story_chat(game), gr.skip()
         raise gr.Error(str(e))
     # Only now, so after Stop or an error the action is still there to send again
     if acted:
-        yield chat, ''
+        yield shown, ''
 
 
 def _story_title(game: Game) -> str:
@@ -70,7 +70,12 @@ def _story_title(game: Game) -> str:
 def _story_chat(game: Game) -> gr.Chatbot:
     if not game.story:
         return gr.Chatbot(value=[], type='messages', placeholder=EMPTY_STORY)
-    return gr.Chatbot(value=game.story.chat, type='messages', placeholder=WAITING_STORY)
+    return gr.Chatbot(value=_with_setting(game, game.story.chat), type='messages')
+
+
+def _with_setting(game: Game, chat: List[Any]) -> List[Any]:
+    # Gradio's Retry and Undo need a player line before the opening reply
+    return [{'role': 'user', 'content': game.story.setting.strip() or game.story.name}] + chat
 
 
 def _key_placeholder(game: Game, provider: str) -> str:
@@ -161,12 +166,15 @@ def build_ui(game: Game) -> gr.Blocks:
         def undo() -> Any:
             # The undone action goes back in the box, to fix and send again
             action_text = game.undo()
-            return game.story.chat, action_text or gr.skip()
+            return _with_setting(game, game.story.chat), action_text or gr.skip()
 
         @_show_errors
         def edit(data: gr.EditData) -> Any:
-            game.edit(data.index, data.value)
-            return game.story.chat
+            if data.index == 0:
+                game.edit_setting(data.value)
+            else:
+                game.edit(data.index - 1, data.value)
+            return _with_setting(game, game.story.chat)
 
         def busy() -> Any:
             # The box too, or Enter would queue a turn that Stop can't reach
