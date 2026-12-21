@@ -71,35 +71,22 @@
     "game_options": {
         "languages": {
             "English": "en",
-            "Russian": "ru",
-            "Chinese": "zh-CN",
-            "Japanese": "ja",
-            "French": "fr",
-            "German": "de"
-        }
+            "Русский": "ru",
+            "Українська": "uk",
+            "Español": "es",
+            "Português": "pt",
+            "Français": "fr",
+            "Deutsch": "de",
+            "Italiano": "it",
+            "中文": "zh-CN",
+            "日本語": "ja",
+            "한국어": "ko"
+        },
+        "interface_language": ""
     },
     "application_paths": {
         "stories_dir": "data/chats",
         "trash_dir": "data/trash",
         "characters_dir": "data/characters"
-    },
-    "user_messages": {
-        "error_rate_limit": "This provider's free limit is used up for now. Wait a while or pick another provider in Game master.",
-        "error_ollama": "Ollama didn't answer. Make sure it's running and has the model from Game master: ollama pull followed by the model name.",
-        "error_api_key": "The API key wasn't accepted. Put yours in Game master.",
-        "error_ai_generation": "The game master couldn't answer. Please try again.",
-        "error_story_name": "Use up to 50 letters, numbers, spaces and dashes for the story name.",
-        "error_story_exists": "There's already a story with that name. Load it or pick another name.",
-        "error_story_not_found": "There's no saved story with that name.",
-        "error_story_broken": "That story's save file is broken and can't be loaded.",
-        "error_import": "TaleWeaver can't read that file. It takes its own saves, character cards (PNG, JSON, CHARX), SillyTavern chats, KoboldAI saves and NovelAI scenarios.",
-        "error_import_lore": "No world notes in that file. It takes SillyTavern World Info, NovelAI lorebooks, AI Dungeon story cards and character cards with a lorebook.",
-        "error_import_character": "That file isn't a character card. It takes PNG, JSON and CHARX cards.",
-        "error_no_story": "Start or load a story first.",
-        "error_too_far_back": "That's as far back as Retry and Undo go, the older part is already in the game master's memory.",
-        "error_character_name": "Use up to 50 letters, numbers, spaces and dashes for the character's name.",
-        "error_character_not_found": "Pick a character to play, or make one in Characters.",
-        "error_picture": "That picture couldn't be opened, try a PNG or JPG.",
-        "error_translation": "Couldn't translate the story right now, so it's kept in its own language. Try again later."
     }
 }
