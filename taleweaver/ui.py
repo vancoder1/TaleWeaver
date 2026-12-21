@@ -146,7 +146,8 @@ def build_ui(game: Game) -> gr.Blocks:
             setattr(component, prop, game.text(key))
         return component
 
-    with gr.Blocks(theme=THEME, css_paths=CSS_PATH, title='TaleWeaver') as ui:
+    # No usage reports to Gradio, the game is meant to work offline
+    with gr.Blocks(theme=THEME, css_paths=CSS_PATH, title='TaleWeaver', analytics_enabled=False) as ui:
         gr.Markdown('# TaleWeaver', elem_id='logo')
         with gr.Tabs() as tabs:
             with say(gr.Tab('', id='play'), label='tab_story'):
