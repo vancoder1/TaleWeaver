@@ -21,7 +21,7 @@ PLAYER_MACRO = re.compile(r'\{\{user\}\}|<user>', re.IGNORECASE)
 CARD_CHARACTER_MACRO = re.compile(r'\{\{char\}\}|<bot>', re.IGNORECASE)
 COMMENT_MACRO = re.compile(r'\{\{//.*?\}\}', re.DOTALL)
 # What a broken or wrong file can raise on the way, all of it means "can't read this"
-READ_ERRORS = (ValueError, TypeError, KeyError, IndexError, RecursionError, zlib.error, zipfile.BadZipFile, struct.error)
+READ_ERRORS = (ValueError, TypeError, KeyError, IndexError, RuntimeError, zlib.error, zipfile.BadZipFile, struct.error)
 
 
 def read_story(data: bytes, file_name: str, player_name: str) -> Story:
