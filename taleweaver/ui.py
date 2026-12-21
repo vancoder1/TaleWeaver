@@ -2,7 +2,7 @@ import functools
 import os
 import re
 import time
-from typing import Any, Callable, Iterator, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 import gradio as gr
 
@@ -29,24 +29,11 @@ THEME = gr.themes.Base(
     button_primary_text_color_dark='*neutral_900',
     button_secondary_background_fill_dark='*neutral_800',
 )
-KEY_SAVED = 'Saved, type a new one to change it'
-KEY_MISSING = 'Paste your key here'
-KEY_NOT_NEEDED = 'Not needed for Ollama'
-ACTION_PLACEHOLDER = 'What do you do? Put what you say in "quotes"'
-ACTION_HINT = 'Enter on an empty line continues the story. Start with "AI," to ask the game master something outside the story.'
-EMPTY_STORY = 'Start a new story or load a saved one in the Library.'
 SETTING_PREVIEW = 300
-MEMORY_HINT = ('The game master folds older turns into these chapters and facts as the story goes on, '
-               'and writes them in English. Fix anything it got wrong, like someone who died coming back.')
 # Saves, character cards, SillyTavern chats, KoboldAI saves and NovelAI scenarios
 STORY_FILES = ['.json', '.png', '.charx', '.jsonl', '.scenario']
 LORE_FILES = ['.json', '.png', '.charx', '.lorebook']
 CARD_FILES = ['.png', '.json', '.charx']
-LORE_HEADERS = ['Trigger words', 'Note']
-LORE_HINT = ('A note is sent to the game master only when one of its words, split by commas, comes up in the last few turns. '
-             'A note with no words is always sent.')
-NOTE_PLACEHOLDER = 'Keep it grim and slow. Lord Varn is lying about the war.'
-CHARACTER_HINT = 'Saving under a new name makes a new character. A story keeps the character it was started with.'
 # Story names can have underscores, which Markdown would turn into italics
 MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
 
@@ -79,12 +66,12 @@ def _play(game: Game, turn: Iterator[List[Any]], acted: bool = False) -> Iterato
 def _story_title(game: Game) -> str:
     if not game.story:
         return ''
-    return f"## {_escape_markdown(game.story.name)}\nPlaying as {_escape_markdown(game.story.character['name'])}"
+    return f"## {_escape_markdown(game.story.name)}\n{game.text('playing_as', name=_escape_markdown(game.story.character['name']))}"
 
 
 def _story_chat(game: Game) -> gr.Chatbot:
     if not game.story:
-        return gr.Chatbot(value=[], type='messages', placeholder=EMPTY_STORY)
+        return gr.Chatbot(value=[], type='messages', placeholder=game.text('empty_story'))
     return gr.Chatbot(value=_with_setting(game, game.story.chat), type='messages')
 
 
@@ -98,23 +85,24 @@ def _memory_texts(game: Game) -> Tuple[str, str, str]:
     return note, '\n'.join(facts), '\n\n'.join(chapters)
 
 
-def _lore_rows(game: Game) -> List[List[str]]:
-    # An empty row to type the first one in
+def _lore_table(game: Game) -> Dict[str, Any]:
     lore = game.memory()[3] if game.story else []
-    return [[', '.join(entry['keys']), entry['text']] for entry in lore] or [['', '']]
+    # An empty row to type the first one in
+    rows = [[', '.join(entry['keys']), entry['text']] for entry in lore] or [['', '']]
+    return {'data': rows, 'headers': [game.text('lore_keys'), game.text('lore_text')]}
 
 
 def _key_placeholder(game: Game, provider: str) -> str:
     if provider == OLLAMA:
-        return KEY_NOT_NEEDED
-    return KEY_SAVED if game.has_key(provider) else KEY_MISSING
+        return game.text('key_not_needed')
+    return game.text('key_saved') if game.has_key(provider) else game.text('key_missing')
 
 
 def _story_info(game: Game, name: str) -> str:
     setting, replies, played = game.story_info(name)
     preview = setting.strip()[:SETTING_PREVIEW] + ('...' if len(setting.strip()) > SETTING_PREVIEW else '')
-    played = time.strftime('%d %b %Y, %H:%M', time.localtime(played))
-    return f"Last played {played}, {replies} replies\n\n{_escape_markdown(preview)}"
+    played = time.strftime('%Y-%m-%d %H:%M', time.localtime(played))
+    return f"{game.text('story_info', date=played, replies=replies)}\n\n{_escape_markdown(preview)}"
 
 
 def _escape_markdown(text: str) -> str:
@@ -122,12 +110,21 @@ def _escape_markdown(text: str) -> str:
 
 
 def build_ui(game: Game) -> gr.Blocks:
-    languages = list(game.config.get('game_options.languages'))
+    languages = game.config.get('game_options.languages')
+    # Every component with words on it and the text keys of those words
+    translated = []
+
+    def say(component: Any, **keys: str) -> Any:
+        # Kept, so switching the language can put the same words in another one
+        translated.append((component, keys))
+        for prop, key in keys.items():
+            setattr(component, prop, game.text(key))
+        return component
 
     with gr.Blocks(theme=THEME, css_paths=CSS_PATH, title='TaleWeaver') as ui:
         gr.Markdown('# TaleWeaver', elem_id='logo')
         with gr.Tabs() as tabs:
-            with gr.Tab('Story', id='play'):
+            with say(gr.Tab('', id='play'), label='tab_story'):
                 story_title = gr.Markdown(lambda: _story_title(game), elem_id='story-title')
                 chat = gr.Chatbot(
                     type='messages', layout='panel', height='calc(100dvh - 330px)', min_height=240, show_label=False,
@@ -135,83 +132,97 @@ def build_ui(game: Game) -> gr.Blocks:
                 )
                 with gr.Row(equal_height=True, elem_id='actions'):
                     # Enter sends, Shift+Enter starts a new line, the box grows up to max_lines
-                    action = gr.Textbox(
-                        show_label=False, placeholder=ACTION_PLACEHOLDER, lines=1, max_lines=6, scale=1, min_width=200,
-                        container=False, elem_id='action',
-                    )
-                    act_button = gr.Button('Act', variant='primary', scale=0, min_width=80)
+                    action = say(gr.Textbox(
+                        show_label=False, lines=1, max_lines=6, scale=1, min_width=200, container=False, elem_id='action',
+                    ), placeholder='action_placeholder')
+                    act_button = say(gr.Button(variant='primary', scale=0, min_width=80), value='act')
                     # In Act's place, so a click that comes as the reply ends doesn't hit Continue
-                    stop_button = gr.Button('Stop', scale=0, min_width=80, visible=False)
-                    continue_button = gr.Button('Continue', scale=0, min_width=80)
-                gr.Markdown(ACTION_HINT, elem_id='hint')
+                    stop_button = say(gr.Button(scale=0, min_width=80, visible=False), value='stop')
+                    continue_button = say(gr.Button(scale=0, min_width=80), value='continue')
+                say(gr.Markdown(elem_id='hint'), value='action_hint')
 
-            with gr.Tab('Memory', id='memory') as memory_tab:
-                gr.Markdown(MEMORY_HINT, elem_id='memory-hint')
-                note = gr.Textbox(label='Note for the game master', info='Sent with every turn of this story.', lines=2,
-                                  placeholder=NOTE_PLACEHOLDER)
-                facts = gr.Textbox(label='Story facts', info='One per line.', lines=8)
-                chapters = gr.Textbox(label='Chapters', info='What happened so far, a blank line between chapters.', lines=8)
-                lore = gr.Dataframe(
-                    label='World notes', headers=LORE_HEADERS, datatype=['str', 'str'], col_count=(2, 'fixed'),
-                    row_count=(1, 'dynamic'), type='array', interactive=True, wrap=True, column_widths=['30%', '70%'], elem_id='lore',
-                )
-                gr.Markdown(LORE_HINT, elem_id='lore-hint')
+            with say(gr.Tab('', id='memory'), label='tab_memory') as memory_tab:
+                say(gr.Markdown(elem_id='memory-hint'), value='memory_hint')
+                note = say(gr.Textbox(lines=2), label='note_label', info='note_info', placeholder='note_placeholder')
+                facts = say(gr.Textbox(lines=8), label='facts_label', info='facts_info')
+                chapters = say(gr.Textbox(lines=8), label='chapters_label', info='chapters_info')
+                lore = say(gr.Dataframe(
+                    datatype=['str', 'str'], col_count=(2, 'fixed'), row_count=(1, 'dynamic'), type='array', interactive=True,
+                    wrap=True, column_widths=['30%', '70%'], elem_id='lore',
+                ), label='lore_label')
+                say(gr.Markdown(elem_id='lore-hint'), value='lore_hint')
                 with gr.Row():
-                    save_memory_button = gr.Button('Save memory', variant='primary')
-                    import_lore_button = gr.UploadButton('Import world notes', file_types=LORE_FILES)
+                    save_memory_button = say(gr.Button(variant='primary'), value='save_memory')
+                    import_lore_button = say(gr.UploadButton(file_types=LORE_FILES), label='import_lore')
 
-            with gr.Tab('Library', id='library') as library_tab:
-                language = gr.Dropdown(label='Language', choices=languages, value=languages[0])
+            with say(gr.Tab('', id='library'), label='tab_library') as library_tab:
+                language = say(gr.Dropdown(choices=list(languages), value=game.language_name(game.interface_language())),
+                               label='story_language', info='story_language_info')
                 with gr.Row():
                     with gr.Column(min_width=260):
-                        saved_stories = gr.Dropdown(label='Saved story', choices=game.list_stories(), value=None)
+                        saved_stories = say(gr.Dropdown(choices=game.list_stories(), value=None), label='saved_story')
                         story_info = gr.Markdown(elem_id='story-info')
-                        load_button = gr.Button('Load', variant='primary')
+                        load_button = say(gr.Button(variant='primary'), value='load')
                         with gr.Row():
-                            duplicate_button = gr.Button('Duplicate', size='sm', min_width=80)
-                            delete_button = gr.Button('Delete', size='sm', min_width=80)
+                            duplicate_button = say(gr.Button(size='sm', min_width=80), value='duplicate')
+                            delete_button = say(gr.Button(size='sm', min_width=80), value='delete')
                         # Deleting takes a second click, the story goes to data/trash
-                        confirm_delete_button = gr.Button('Yes, move it to the trash', variant='stop', size='sm', visible=False)
-                        with gr.Accordion('Rename and download', open=False):
-                            new_name = gr.Textbox(label='New name', max_lines=1)
-                            rename_button = gr.Button('Rename', size='sm')
+                        confirm_delete_button = say(gr.Button(variant='stop', size='sm', visible=False), value='confirm_delete_story')
+                        with say(gr.Accordion(open=False), label='rename_and_download'):
+                            new_name = say(gr.Textbox(max_lines=1), label='new_name')
+                            rename_button = say(gr.Button(size='sm'), value='rename')
                             with gr.Row():
-                                download_save = gr.DownloadButton('Download save', size='sm', min_width=80)
-                                download_text = gr.DownloadButton('Download as text', size='sm', min_width=80)
+                                download_save = say(gr.DownloadButton(size='sm', min_width=80), label='download_save')
+                                download_text = say(gr.DownloadButton(size='sm', min_width=80), label='download_text')
                     with gr.Column(min_width=260):
-                        story_name = gr.Textbox(label='Story name', placeholder='The Lost Crown', max_lines=1)
-                        setting = gr.Textbox(label='Setting', lines=4, placeholder='A medieval kingdom on the edge of war...')
-                        play_as = gr.Dropdown(label='Play as', choices=game.characters(), value=None)
-                        start_button = gr.Button('Start a new story', variant='primary')
-                        import_button = gr.UploadButton('Import a story or a card', file_types=STORY_FILES, size='sm')
+                        story_name = say(gr.Textbox(max_lines=1), label='story_name', placeholder='story_name_placeholder')
+                        setting = say(gr.Textbox(lines=4), label='setting', placeholder='setting_placeholder')
+                        play_as = say(gr.Dropdown(choices=game.characters(), value=None), label='play_as')
+                        start_button = say(gr.Button(variant='primary'), value='start')
+                        import_button = say(gr.UploadButton(file_types=STORY_FILES, size='sm'), label='import_story')
 
-            with gr.Tab('Characters', id='characters') as characters_tab:
-                characters = gr.Dropdown(label='Character', choices=game.characters(), value=None)
+            with say(gr.Tab('', id='characters'), label='tab_characters') as characters_tab:
+                characters = say(gr.Dropdown(choices=game.characters(), value=None), label='character')
                 with gr.Row():
-                    picture = gr.Image(label='Picture', type='filepath', height=240, width=180, scale=0, min_width=180,
-                                       sources=['upload', 'clipboard'])
+                    picture = say(gr.Image(type='filepath', height=240, width=180, scale=0, min_width=180, sources=['upload', 'clipboard']),
+                                  label='picture')
                     with gr.Column():
-                        character_name = gr.Textbox(label='Name', max_lines=1, placeholder='Aria')
-                        backstory = gr.Textbox(label='Backstory', lines=6,
-                                               placeholder='A young thief from the docks, quick with a knife and quicker with a lie...')
+                        character_name = say(gr.Textbox(max_lines=1), label='character_name', placeholder='character_name_placeholder')
+                        backstory = say(gr.Textbox(lines=6), label='backstory', placeholder='backstory_placeholder')
                 with gr.Row():
-                    save_character_button = gr.Button('Save character', variant='primary')
-                    new_character_button = gr.Button('New character')
-                    delete_character_button = gr.Button('Delete')
-                    confirm_delete_character_button = gr.Button('Yes, delete it', variant='stop', visible=False)
+                    save_character_button = say(gr.Button(variant='primary'), value='save_character')
+                    new_character_button = say(gr.Button(), value='new_character')
+                    delete_character_button = say(gr.Button(), value='delete')
+                    confirm_delete_character_button = say(gr.Button(variant='stop', visible=False), value='confirm_delete_character')
                 with gr.Row():
-                    import_character_button = gr.UploadButton('Import a card', file_types=CARD_FILES, size='sm')
-                    download_card = gr.DownloadButton('Download card', size='sm', visible=False)
-                gr.Markdown(CHARACTER_HINT, elem_id='character-hint')
+                    import_character_button = say(gr.UploadButton(file_types=CARD_FILES, size='sm'), label='import_card')
+                    download_card = say(gr.DownloadButton(size='sm', visible=False), label='download_card')
+                say(gr.Markdown(elem_id='character-hint'), value='character_hint')
 
-            with gr.Tab('Game master', id='settings'):
-                provider = gr.Dropdown(label='Provider', choices=game.providers(), value=None)
-                base_url = gr.Textbox(label='Server address')
-                api_key = gr.Textbox(label='API key', type='password')
+            with say(gr.Tab('', id='settings'), label='tab_settings'):
+                interface_language = say(gr.Dropdown(choices=list(languages), value=game.language_name(game.interface_language())),
+                                         label='interface_language')
+                provider = say(gr.Dropdown(choices=game.providers(), value=None), label='provider')
+                base_url = say(gr.Textbox(), label='server_address')
+                api_key = say(gr.Textbox(type='password'), label='api_key')
                 # Any other model can be typed in too, so the choices are the names themselves
-                model = gr.Dropdown(label='Model', choices=[], allow_custom_value=True)
-                system_prompt = gr.Textbox(label='Game master prompt', lines=8, value=lambda: game.config.get('ai_settings.system_prompt'))
-                save_ai_button = gr.Button('Save AI settings', variant='primary')
+                model = say(gr.Dropdown(choices=[], allow_custom_value=True), label='model')
+                system_prompt = say(gr.Textbox(lines=8, value=lambda: game.config.get('ai_settings.system_prompt')), label='system_prompt')
+                save_ai_button = say(gr.Button(variant='primary'), value='save_ai')
+
+        def relabel() -> List[Any]:
+            words = [gr.update(**{prop: game.text(key) for prop, key in keys.items()}) for _, keys in translated]
+            language_name = game.language_name(game.interface_language())
+            # The story language follows, most play in the language they read the page in
+            return [*words, language_name, language_name, _story_title(game), _story_chat(game), gr.Dataframe(value=_lore_table(game))]
+
+        def show_language(request: gr.Request) -> List[Any]:
+            game.use_browser_language(request.headers.get('accept-language', ''))
+            return relabel()
+
+        def switch_language(name: str) -> List[Any]:
+            game.set_interface_language(languages[name])
+            return relabel()
 
         @_show_errors
         def start(name: str, story_setting: str, story_language: str, character_name: str) -> Any:
@@ -242,14 +253,14 @@ def build_ui(game: Game) -> gr.Blocks:
             # Nothing to edit until a story is loaded
             texts = _memory_texts(game) if game.story else ('', '', '')
             boxes = [gr.Textbox(value=text, interactive=bool(game.story)) for text in texts]
-            return *boxes, gr.Dataframe(value=_lore_rows(game), interactive=bool(game.story))
+            return *boxes, gr.Dataframe(value=_lore_table(game), interactive=bool(game.story))
 
         @_show_errors
         def save_memory(story_note: str, story_facts: str, story_chapters: str, story_lore: Any) -> Any:
             # A row added in the browser can come with empty cells
             rows = [(keys or '', text or '') for keys, text in story_lore]
             game.save_memory(story_note, story_facts.splitlines(), re.split(r'\n\s*\n', story_chapters), rows)
-            gr.Info('Memory saved.')
+            gr.Info(game.text('memory_saved'))
             return show_memory()
 
         def ask_to_delete() -> Any:
@@ -258,7 +269,7 @@ def build_ui(game: Game) -> gr.Blocks:
         @_show_errors
         def delete_story(name: str) -> Any:
             game.delete_story(name)
-            gr.Info(f"{name} is in data/trash now.")
+            gr.Info(game.text('story_trashed', name=name))
             return gr.Dropdown(choices=game.list_stories(), value=None), _story_chat(game), _story_title(game)
 
         @_show_errors
@@ -273,7 +284,7 @@ def build_ui(game: Game) -> gr.Blocks:
         @_show_errors
         def import_story(path: str) -> Any:
             name = game.import_story(path)
-            gr.Info(f"Imported {name}.")
+            gr.Info(game.text('imported', name=name))
             return pick_story(name)
 
         def act(text: str) -> Any:
@@ -341,13 +352,13 @@ def build_ui(game: Game) -> gr.Blocks:
         @_show_errors
         def import_character(path: str) -> Any:
             name = game.import_character(path)
-            gr.Info(f"Imported {name}.")
+            gr.Info(game.text('imported', name=name))
             return gr.Dropdown(choices=game.characters(), value=name), gr.Dropdown(choices=game.characters(), value=name)
 
         @_show_errors
         def import_lore(path: str) -> Any:
             count = game.import_lore(path)
-            gr.Info(f"Added {count} world notes.")
+            gr.Info(game.text('lore_added', count=count))
             return show_memory()
 
         def new_character() -> Any:
@@ -356,7 +367,7 @@ def build_ui(game: Game) -> gr.Blocks:
         @_show_errors
         def save_character(name: str, character_backstory: str, character_picture: str) -> Any:
             game.save_character(name, character_backstory, character_picture)
-            gr.Info(f"Saved {name.strip()}.")
+            gr.Info(game.text('character_saved', name=name.strip()))
             return (gr.Dropdown(choices=game.characters(), value=name.strip()), gr.Dropdown(choices=game.characters(), value=name.strip()),
                     _story_title(game), gr.DownloadButton(value=game.export_character(name.strip()), visible=True))
 
@@ -380,7 +391,7 @@ def build_ui(game: Game) -> gr.Blocks:
         @_show_errors
         def save_ai_settings(name: str, address: str, key: str, model_name: str, prompt: str) -> None:
             game.save_ai_settings(name, address, key, model_name, prompt)
-            gr.Info('AI settings saved.')
+            gr.Info(game.text('ai_saved'))
 
         controls = [act_button, continue_button, stop_button, action]
 
@@ -432,8 +443,12 @@ def build_ui(game: Game) -> gr.Blocks:
         model.change(describe_model, [provider, model], model)
         save_ai_button.click(save_ai_settings, [provider, base_url, api_key, model, system_prompt])
         ui.load(lambda: game.config.get('ai_settings.provider'), None, provider)
-        ui.load(lambda: _story_chat(game), None, chat)
         ui.load(lambda: gr.Dropdown(choices=game.list_stories()), None, saved_stories)
         ui.load(show_characters, [characters, play_as], [characters, play_as])
+        relabeled = [component for component, _ in translated] + [language, interface_language, story_title, chat, lore]
+        ui.load(show_language, None, relabeled).then(show_provider, provider, [base_url, api_key, model])
+        # Only the player's own pick, a change from code would switch it back and forth
+        interface_language.input(switch_language, interface_language, relabeled).then(
+            show_provider, provider, [base_url, api_key, model]).then(show_story, saved_stories, story_outputs)
 
     return ui

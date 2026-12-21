@@ -18,6 +18,7 @@ from taleweaver.formats import PNG_SIGNATURE, READ_ERRORS, character_card, fill_
 from taleweaver.memory import LORE_MESSAGES, fold, merge_chapters, prune_facts, story_memory, world_notes
 from taleweaver.story import Story, free_name, is_valid_name, last_played, list_stories, lore_entry, story_exists, story_file, trash_story
 from taleweaver.storyteller import OllamaStoryteller, Storyteller
+from taleweaver.texts import FALLBACK, Texts, pick_language
 
 from loguru import logger
 
@@ -46,6 +47,7 @@ class Game:
     def __init__(self, config: Config):
         self.config = config
         self.story: Optional[Story] = None
+        self.texts = Texts()
         self.storyteller = self._initialize_storyteller()
         self._add_first_character()
 
@@ -68,6 +70,26 @@ class Game:
         # Each model family turns its thinking off its own way, a model typed in Settings gets nothing
         extra_body = self._provider_setting(provider, 'extra_body').get(model, {})
         return Storyteller(base_url, api_key, model, extra_body)
+
+    def text(self, key: str, **values: object) -> str:
+        return self.texts.get(self.interface_language(), key, **values)
+
+    def interface_language(self) -> str:
+        # Empty until the player picks one, the browser's language is used then
+        return self.config.get('game_options.interface_language') or FALLBACK
+
+    def set_interface_language(self, code: str) -> None:
+        if code in self.config.get('game_options.languages').values() and code != self.config.get('game_options.interface_language'):
+            self.config.set('game_options.interface_language', code)
+
+    def use_browser_language(self, accept_language: str) -> None:
+        # Only on the first visit, after that it's the player's pick
+        if not self.config.get('game_options.interface_language'):
+            codes = list(self.config.get('game_options.languages').values())
+            self.set_interface_language(pick_language(accept_language, codes) or FALLBACK)
+
+    def language_name(self, code: str) -> str:
+        return next((name for name, language in self.config.get('game_options.languages').items() if language == code), code)
 
     def providers(self) -> List[str]:
         # From the defaults, settings.json only has the providers the player changed
@@ -563,7 +585,7 @@ class Game:
         return self.config.get(f'ai_settings.providers.{provider}.{key}')
 
     def _message(self, key: str) -> str:
-        return self.config.get(f'user_messages.{key}')
+        return self.text(key)
 
 
 def _is_story(story: Story) -> bool:
