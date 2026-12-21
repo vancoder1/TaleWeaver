@@ -50,9 +50,8 @@ class Game:
             raise GameError(self._message('error_story_name'))
         if story_exists(self._stories_dir(), name):
             raise GameError(self._message('error_story_exists'))
-        story = Story(name, setting, self._language_code(language))
-        story.save(self._stories_dir())
-        self.story = story
+        # Saved with its first reply, so a failed one leaves no empty story behind
+        self.story = Story(name, setting, self._language_code(language))
         logger.info(f"Started story {name}")
 
     def story_language(self, name: str) -> Optional[str]:
