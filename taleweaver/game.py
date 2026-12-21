@@ -254,6 +254,20 @@ class Game:
     def character(self, name: str) -> Tuple[str, Optional[str]]:
         return self._load_character(name).backstory, picture_path(self._characters_dir(), name)
 
+    def memory(self) -> Tuple[str, List[str], List[str]]:
+        story = self._current_story()
+        return story.note, story.facts, story.chapters
+
+    def save_memory(self, note: str, facts: List[str], chapters: List[str]) -> None:
+        story = self._current_story()
+        story.note = note.strip()
+        story.facts = [fact.strip() for fact in facts if fact.strip()]
+        story.chapters = [chapter.strip() for chapter in chapters if chapter.strip()]
+        # A new story is only saved with its first reply
+        if story.chat:
+            story.save(self._stories_dir())
+        logger.info(f"Saved the memory of {story.name}")
+
     def save_character(self, name: str, backstory: str, picture: Optional[str]) -> None:
         name = name.strip()
         if not is_valid_name(name):
@@ -381,7 +395,10 @@ class Game:
         # A question to the game master gets a plain answer, not the story rules
         if request.lstrip().lower().startswith(QUESTION_PREFIX):
             return messages
-        reminder = self.config.get('ai_settings.turn_reminder').format(name=self._current_story().character['name'])
+        story = self._current_story()
+        reminder = self.config.get('ai_settings.turn_reminder').format(name=story.character['name'])
+        if story.note:
+            reminder = f"[{story.note}]\n{reminder}"
         # Only sent, never saved, or the memory would fold it into the story
         return messages[:-1] + [{'role': 'user', 'content': f"{request}\n{reminder}"}]
 
@@ -466,7 +483,7 @@ def _is_story(story: Story) -> bool:
     # Empty in saves from before characters, the one picked now fills it in on load
     if not isinstance(character, dict) or (character and not all(isinstance(character.get(key), str) for key in ('name', 'backstory'))):
         return False
-    texts = [story.name, story.setting, story.language]
+    texts = [story.name, story.setting, story.language, story.note]
     lists = [story.facts, story.chapters, story.messages, story.chat]
     if not all(isinstance(text, str) for text in texts) or not all(isinstance(items, list) for items in lists):
         return False
