@@ -146,7 +146,7 @@ def build_ui(game: Game) -> gr.Blocks:
                 story_title = gr.Markdown(lambda: _story_title(game), elem_id='story-title')
                 chat = gr.Chatbot(
                     type='messages', layout='panel', height='calc(100dvh - 330px)', min_height=240, show_label=False,
-                    container=False, editable='all', elem_id='story',
+                    container=False, editable='all', group_consecutive_messages=False, elem_id='story',
                 )
                 with gr.Row(equal_height=True, elem_id='actions'):
                     # Enter sends, Shift+Enter starts a new line, the box grows up to max_lines
