@@ -401,9 +401,6 @@ def build_ui(game: Game) -> gr.Blocks:
             return (gr.Dropdown(choices=game.characters(), value=name.strip()), gr.Dropdown(choices=game.characters(), value=name.strip()),
                     _story_title(game), gr.DownloadButton(value=game.export_character(name.strip()), visible=True))
 
-        def ask_to_delete_character() -> Any:
-            return gr.Button(visible=False), gr.Button(visible=True)
-
         @_show_errors
         def delete_character(name: str) -> Any:
             game.delete_character(name)
@@ -466,14 +463,14 @@ def build_ui(game: Game) -> gr.Blocks:
         import_character_button.upload(import_character, import_character_button, [characters, play_as])
         new_character_button.click(new_character, None, [characters, picture, character_name, backstory], queue=False)
         save_character_button.click(save_character, [character_name, backstory, picture], [characters, play_as, story_title, download_card])
-        delete_character_button.click(ask_to_delete_character, None, [delete_character_button, confirm_delete_character_button], queue=False)
+        delete_character_button.click(ask_to_delete, None, [delete_character_button, confirm_delete_character_button], queue=False)
         confirm_delete_character_button.click(delete_character, characters, [characters, play_as])
         # Switching provider shows its saved address, key and model, saving picks it
         provider.change(show_provider, provider, [base_url, api_key, model])
         model.change(describe_model, [provider, model], model)
         save_ai_button.click(save_ai_settings, [provider, base_url, api_key, model, system_prompt])
         ui.load(lambda: game.config.get('ai_settings.provider'), None, provider)
-        ui.load(lambda: gr.Dropdown(choices=game.list_stories()), None, saved_stories)
+        ui.load(show_stories, None, saved_stories)
         ui.load(show_characters, [characters, play_as], [characters, play_as])
         relabeled = [component for component, _ in translated] + [language, interface_language, story_title, chat, lore, idea]
         idea.input(use_idea, idea, [story_name, setting])
