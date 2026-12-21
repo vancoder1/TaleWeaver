@@ -97,8 +97,9 @@ def build_ui(game: Game) -> gr.Blocks:
                 with gr.Row(equal_height=True, elem_id='actions'):
                     action = gr.Textbox(show_label=False, placeholder='What do you do?', max_lines=1, scale=1, min_width=200, container=False, elem_id='action')
                     act_button = gr.Button('Act', variant='primary', scale=0, min_width=80)
-                    continue_button = gr.Button('Continue', scale=0, min_width=80)
+                    # In Act's place, so a click that comes as the reply ends doesn't hit Continue
                     stop_button = gr.Button('Stop', scale=0, min_width=80, visible=False)
+                    continue_button = gr.Button('Continue', scale=0, min_width=80)
 
             with gr.Tab('Library', id='library') as library_tab:
                 language = gr.Dropdown(label='Language', choices=languages, value=languages[0])
@@ -153,10 +154,10 @@ def build_ui(game: Game) -> gr.Blocks:
             yield from _play(game, game.continue_story())
 
         def busy() -> Any:
-            return gr.Button(visible=False), gr.Button(visible=False), gr.Button(visible=True)
+            return gr.Button(visible=False), gr.Button(interactive=False), gr.Button(visible=True)
 
         def idle() -> Any:
-            return gr.Button(visible=True), gr.Button(visible=True), gr.Button(visible=False)
+            return gr.Button(visible=True), gr.Button(interactive=True), gr.Button(visible=False)
 
         def stop() -> Any:
             # The half-written reply was never saved, so the screen goes back to the save
