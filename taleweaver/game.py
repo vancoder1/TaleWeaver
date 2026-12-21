@@ -145,7 +145,7 @@ class Game:
         except READ_ERRORS as e:
             logger.error(f"Failed to import {path}: {e}")
             raise GameError(self._message('error_import'))
-        if not _is_story(story):
+        if not _is_story(story) or story.language not in self.config.get('game_options.languages').values():
             logger.error(f"Failed to import {path}, it isn't a story")
             raise GameError(self._message('error_import'))
         # Other apps' files only have the chat, the game master needs its own side of it
