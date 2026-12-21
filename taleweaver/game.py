@@ -49,9 +49,11 @@ class Game:
         # Before the character list there was one character in the settings
         if list_characters(self._characters_dir()):
             return
-        name = self.config.get('character.name')
+        # The name is a file name now, so D'Artagnan becomes DArtagnan
+        name = re.sub(r'[^\w -]', '', self.config.get('character.name')).strip()[:50]
         if is_valid_name(name):
             Character(name, self.config.get('character.backstory')).save(self._characters_dir())
+            self.config.set('character.name', name)
 
     def _initialize_storyteller(self) -> Union[Storyteller, OllamaStoryteller]:
         provider = self.config.get('ai_settings.provider')
@@ -256,7 +258,8 @@ class Game:
         name = name.strip()
         if not is_valid_name(name):
             raise GameError(self._message('error_character_name'))
-        Character(name, backstory).save(self._characters_dir())
+        # The picture first, so a broken one doesn't leave a half-saved character
+        os.makedirs(self._characters_dir(), exist_ok=True)
         if picture:
             try:
                 save_picture(self._characters_dir(), name, picture)
@@ -265,6 +268,7 @@ class Game:
                 raise GameError(self._message('error_picture'))
         else:
             remove_picture(self._characters_dir(), name)
+        Character(name, backstory).save(self._characters_dir())
         self.config.set('character.name', name)
         # Fixing the backstory of the one being played shows in this story right away
         if self.story and self.story.character.get('name') == name:
