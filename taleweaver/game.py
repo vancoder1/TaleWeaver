@@ -274,11 +274,13 @@ class Game:
                 logger.error(f"Failed to translate story {name}: {e}")
                 raise GameError(self._message('error_translation'))
             story.language = language_code
+            # Machine translation loses a little each time, so the original stays as it was played
+            story.name = free_name(self._stories_dir(), f"{name} {language}")
             story.save(self._stories_dir())
         if not story.character:
             story.character = self._old_story_character()
         self.story = story
-        logger.info(f"Loaded story {name}")
+        logger.info(f"Loaded story {story.name}")
 
     def act(self, text: str) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
