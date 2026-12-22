@@ -2,7 +2,7 @@ import json
 import os
 import threading
 import time
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from loguru import logger
 
@@ -19,6 +19,8 @@ SAVE_LOCK = threading.RLock()
 class Config:
     def __init__(self, defaults_path: str = DEFAULTS_PATH, settings_path: str = SETTINGS_PATH):
         self.settings_path = settings_path
+        # Where a settings.json that can't be read goes, so its API key isn't lost
+        self.broken_path: Optional[str] = None
         self.defaults = self._read(defaults_path)
         self.settings = self._read_settings(settings_path)
 
@@ -37,9 +39,7 @@ class Config:
         try:
             return self._read(path)
         except ValueError:
-            # Kept, the API key can still be copied out of it
-            os.replace(path, f"{path}.broken")
-            logger.error(f"Started with the default settings, the broken ones are in {path}.broken")
+            self.broken_path = f"{path}.broken-{time.strftime('%Y%m%d-%H%M%S')}"
             return {}
 
     def get(self, key: str) -> Any:
@@ -51,6 +51,9 @@ class Config:
     def set(self, key: str, value: Any) -> None:
         *parents, last = key.split('.')
         with SAVE_LOCK:
+            # Only now, the start script reads the settings before the game does
+            if self.broken_path and not os.path.exists(self.broken_path):
+                _replace(self.settings_path, self.broken_path)
             section = self.settings
             for part in parents:
                 section = section.setdefault(part, {})
@@ -67,13 +70,17 @@ def write_json(path: str, data: Dict[str, Any]) -> None:
             f.flush()
             os.fsync(f.fileno())
         # Swapped in only when it's whole, so a crash never leaves half a file
-        for _ in range(SAVE_TRIES - 1):
-            try:
-                os.replace(f"{path}.tmp", path)
-                return
-            except PermissionError:
-                time.sleep(SAVE_WAIT)
-        os.replace(f"{path}.tmp", path)
+        _replace(f"{path}.tmp", path)
+
+
+def _replace(path: str, new_path: str) -> None:
+    for _ in range(SAVE_TRIES - 1):
+        try:
+            os.replace(path, new_path)
+            return
+        except PermissionError:
+            time.sleep(SAVE_WAIT)
+    os.replace(path, new_path)
 
 
 def _find(data: Dict[str, Any], key: str) -> Any:

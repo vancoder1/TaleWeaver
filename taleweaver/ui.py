@@ -255,6 +255,8 @@ def build_ui(game: Game) -> gr.Blocks:
 
         def show_language(request: gr.Request) -> List[Any]:
             game.use_browser_language(request.headers.get('accept-language', ''))
+            if game.config.broken_path:
+                gr.Warning(game.text('settings_broken', path=game.config.broken_path))
             return relabel()
 
         def switch_language(name: str) -> List[Any]:

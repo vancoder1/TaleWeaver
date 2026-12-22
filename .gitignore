@@ -169,4 +169,4 @@ logs/
 # Your own settings and API key, config.json only has the defaults
 config/settings.json
 config/settings.json.tmp
-config/settings.json.broken
+config/settings.json.broken-*

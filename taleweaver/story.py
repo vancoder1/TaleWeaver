@@ -46,7 +46,8 @@ class Story:
 
     @classmethod
     def read(cls, path: str) -> 'Story':
-        with open(path, 'r', encoding='utf-8') as f:
+        # Notepad can add a BOM when a save is edited by hand
+        with open(path, 'r', encoding='utf-8-sig') as f:
             return cls.from_dict(json.load(f))
 
     @classmethod
