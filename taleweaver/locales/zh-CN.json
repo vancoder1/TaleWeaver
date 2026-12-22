@@ -112,6 +112,7 @@
     "error_too_far_back": "重试和撤销最多只能退到这里，更早的内容已经存进游戏主持人的记忆里了。",
     "error_character_name": "角色名字最多 50 个字符，可以用文字、数字、空格和连字符。",
     "error_character_not_found": "请选择一个要扮演的角色，或者在“角色”里新建一个。",
+    "error_file": "无法打开或保存文件。可能有其他程序正在使用它，或者磁盘已满。{problem}",
     "error_picture": "这张图片打不开，请换成 PNG 或 JPG。",
     "error_translation": "现在没能翻译这个故事，所以先保持原来的语言。请稍后再试。"
 }

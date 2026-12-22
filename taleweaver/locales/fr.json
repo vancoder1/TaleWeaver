@@ -112,6 +112,7 @@
     "error_too_far_back": "« Réessayer » et « Annuler » ne remontent pas plus loin : la partie plus ancienne est déjà dans la mémoire du maître du jeu.",
     "error_character_name": "Utilisez jusqu'à 50 lettres, chiffres, espaces et tirets pour le nom du personnage.",
     "error_character_not_found": "Choisissez un personnage à jouer, ou créez-en un dans Personnages.",
+    "error_file": "Impossible d'ouvrir ou d'enregistrer un fichier. Un autre programme l'utilise peut-être, ou le disque est plein. {problem}",
     "error_picture": "Impossible d'ouvrir cette image, essayez un PNG ou un JPG.",
     "error_translation": "Impossible de traduire l'histoire pour le moment, elle reste donc dans sa langue. Réessayez plus tard."
 }

@@ -42,7 +42,6 @@ NO_SPACE_LANGUAGES = ('zh-CN', 'ja')
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
 # A whole imported book in one message would go to the game master every turn
 MAX_IMPORTED_MESSAGE = 4000
-EXPORT_DIR = os.path.join(tempfile.gettempdir(), 'taleweaver')
 ROLES = ('user', 'assistant')
 # Up to the last full sentence, with the quotes or bold that close it
 FULL_SENTENCES = re.compile(r'.*[.!?…]["”’*_)\]]*(?=\s|$)', re.DOTALL)
@@ -57,6 +56,8 @@ class Game:
         self.config = config
         self.story: Optional[Story] = None
         self.texts = Texts()
+        # Only this user can read it, and it's gone when the game closes
+        self.export_dir = tempfile.TemporaryDirectory(prefix='taleweaver_', ignore_cleanup_errors=True)
         self.storyteller = self._initialize_storyteller()
         self._add_first_character()
 
@@ -242,20 +243,20 @@ class Game:
         backstory, picture = self.character(name)
         card = character_card(name, backstory)
         if not picture:
-            path = os.path.join(_export_dir(), f"{name}.json")
+            path = os.path.join(self.export_dir.name, f"{name}.json")
             with open(path, 'w', encoding='utf-8') as f:
                 json.dump(card, f, indent=4, ensure_ascii=False)
             return path
         with open(picture, 'rb') as f:
             png = f.read()
-        path = os.path.join(_export_dir(), f"{name}.png")
+        path = os.path.join(self.export_dir.name, f"{name}.png")
         with open(path, 'wb') as f:
             f.write(write_card(png, card))
         return path
 
     def export_story(self, name: str) -> str:
         self._load_story(name)
-        path = os.path.join(_export_dir(), f"{name}.json")
+        path = os.path.join(self.export_dir.name, f"{name}.json")
         shutil.copyfile(story_file(self._stories_dir(), name), path)
         return path
 
@@ -265,7 +266,7 @@ class Game:
         for message in story.chat:
             # The player's lines stand out like in the game, the rest reads like a book
             lines += [f"> {message['content'].strip()}" if message['role'] == 'user' else message['content'].strip(), '']
-        path = os.path.join(_export_dir(), f"{name}.txt")
+        path = os.path.join(self.export_dir.name, f"{name}.txt")
         with open(path, 'w', encoding='utf-8') as f:
             f.write('\n'.join(lines))
         return path
@@ -455,8 +456,10 @@ class Game:
     def _tell(self, storyteller: Union[Storyteller, OllamaStoryteller], messages: List[Dict[str, str]],
               chat: List[Dict[str, str]]) -> Iterator[str]:
         reply = ''
+        system_prompt = self._system_prompt(messages, chat)
+        messages = self._with_reminder(messages)
         try:
-            for piece in storyteller.stream(self._system_prompt(messages, chat), self._with_reminder(messages)):
+            for piece in storyteller.stream(system_prompt, messages):
                 reply += piece
                 yield reply
         except (openai.AuthenticationError, openai.PermissionDeniedError) as e:
@@ -522,7 +525,8 @@ class Game:
         if request.lstrip().lower().startswith(QUESTION_PREFIX):
             return messages
         story = self._current_story()
-        reminder = self.config.get('ai_settings.turn_reminder').format(name=story.character['name'])
+        # Not format(), a brace of the player's own would stop every turn
+        reminder = self.config.get('ai_settings.turn_reminder').replace('{name}', story.character['name'])
         if story.note:
             reminder = f"[{story.note}]\n{reminder}"
         # Only sent, never saved, or the memory would fold it into the story
@@ -574,7 +578,10 @@ class Game:
         if not name or not is_valid_name(name):
             raise GameError(self.text('error_story_not_found'))
         try:
-            return Story.load(self._stories_dir(), name)
+            story = Story.load(self._stories_dir(), name)
+            if not _is_story(story):
+                raise TypeError('a value in it has the wrong type')
+            return story
         except FileNotFoundError:
             raise GameError(self.text('error_story_not_found'))
         except (ValueError, TypeError) as e:
@@ -607,7 +614,10 @@ class Game:
         if not name or not character_exists(self._characters_dir(), name):
             raise GameError(self.text('error_character_not_found'))
         try:
-            return Character.load(self._characters_dir(), name)
+            character = Character.load(self._characters_dir(), name)
+            if not isinstance(character.backstory, str):
+                raise TypeError('the backstory is not a text')
+            return character
         except (ValueError, TypeError) as e:
             logger.error(f"Failed to read character {name}: {e}")
             raise GameError(self.text('error_character_not_found'))
@@ -670,11 +680,6 @@ def _clean_name(name: str) -> str:
 
 def _file_name(path: str) -> str:
     return os.path.splitext(os.path.basename(path))[0]
-
-
-def _export_dir() -> str:
-    os.makedirs(EXPORT_DIR, exist_ok=True)
-    return EXPORT_DIR
 
 
 def _trim_unfinished(reply: str) -> str:

@@ -112,6 +112,7 @@
     "error_too_far_back": "Weiter zurück gehen Wiederholen und Rückgängig nicht, der ältere Teil ist schon im Gedächtnis des Spielleiters.",
     "error_character_name": "Der Name der Figur darf bis zu 50 Buchstaben, Zahlen, Leerzeichen und Bindestriche enthalten.",
     "error_character_not_found": "Wähle eine Figur zum Spielen oder erstelle eine unter Figuren.",
+    "error_file": "Eine Datei konnte nicht geöffnet oder gespeichert werden. Vielleicht benutzt sie ein anderes Programm, oder die Festplatte ist voll. {problem}",
     "error_picture": "Das Bild ließ sich nicht öffnen, probier es mit PNG oder JPG.",
     "error_translation": "Die Geschichte konnte gerade nicht übersetzt werden, deshalb bleibt sie in ihrer Sprache. Versuch es später noch einmal."
 }
