@@ -1,3 +1,4 @@
+import os
 import sys
 
 from taleweaver.config import Config
@@ -18,7 +19,10 @@ def setup_logging() -> None:
 def main() -> None:
     setup_logging()
     logger.info('TaleWeaver starting...')
-    build_ui(Game(Config())).launch(inbrowser=True)
+    game = Game(Config())
+    # Gradio copies every download and picture, by default to a folder all users can read
+    os.environ.setdefault('GRADIO_TEMP_DIR', game.export_dir.name)
+    build_ui(game).launch(inbrowser=True)
 
 
 if __name__ == '__main__':

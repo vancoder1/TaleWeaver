@@ -4,7 +4,7 @@ import re
 import shutil
 import tempfile
 import threading
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 
 import openai
@@ -13,7 +13,7 @@ from deep_translator import GoogleTranslator
 from deep_translator.exceptions import NotValidLength, RequestError, TooManyRequests, TranslationNotFound
 
 from taleweaver.character import PICTURE_ERRORS, Character, character_exists, delete_character, list_characters, picture_path, remove_picture, save_picture
-from taleweaver.config import Config
+from taleweaver.config import SAVE_LOCK, Config
 from taleweaver.formats import PNG_SIGNATURE, READ_ERRORS, character_card, fill_names, read_card, read_lore, read_story, write_card
 from taleweaver.memory import LORE_MESSAGES, fold, merge_chapters, prune_facts, story_memory, world_notes
 from taleweaver.story import Story, back_up_story, free_name, is_valid_name, last_played, list_stories, lore_entry, story_exists, story_file, trash_story
@@ -56,7 +56,7 @@ class Game:
         self.config = config
         self.story: Optional[Story] = None
         self.texts = Texts()
-        # Only this user can read it, and it's gone when the game closes
+        # Only this user can read it, Ctrl+C removes it
         self.export_dir = tempfile.TemporaryDirectory(prefix='taleweaver_', ignore_cleanup_errors=True)
         self.storyteller = self._initialize_storyteller()
         self._add_first_character()
@@ -146,7 +146,9 @@ class Game:
         return story.setting, replies, last_played(self._stories_dir(), name)
 
     def delete_story(self, name: str) -> None:
-        self._load_story(name)
+        # Not loaded, so a broken one can be deleted too
+        if not name or not is_valid_name(name) or not story_exists(self._stories_dir(), name):
+            raise GameError(self.text('error_story_not_found'))
         trash_story(self._stories_dir(), self.config.get('application_paths.trash_dir'), name)
         if self.story and self.story.name == name:
             self.story = None
@@ -163,10 +165,10 @@ class Game:
         if os.path.exists(new_path) and not (new_name.lower() == name.lower() and os.path.samefile(path, new_path)):
             raise GameError(self.text('error_story_exists'))
         os.replace(path, new_path)
-        story.name = new_name
-        story.save(self._stories_dir())
         if self.story and self.story.name == name:
             self.story.name = new_name
+        story.name = new_name
+        story.save(self._stories_dir())
         logger.info(f"Renamed story {name} to {new_name}")
 
     def duplicate_story(self, name: str) -> str:
@@ -243,20 +245,20 @@ class Game:
         backstory, picture = self.character(name)
         card = character_card(name, backstory)
         if not picture:
-            path = os.path.join(self.export_dir.name, f"{name}.json")
+            path = self._export_path(f"{name}.json")
             with open(path, 'w', encoding='utf-8') as f:
                 json.dump(card, f, indent=4, ensure_ascii=False)
             return path
         with open(picture, 'rb') as f:
             png = f.read()
-        path = os.path.join(self.export_dir.name, f"{name}.png")
+        path = self._export_path(f"{name}.png")
         with open(path, 'wb') as f:
             f.write(write_card(png, card))
         return path
 
     def export_story(self, name: str) -> str:
         self._load_story(name)
-        path = os.path.join(self.export_dir.name, f"{name}.json")
+        path = self._export_path(f"{name}.json")
         shutil.copyfile(story_file(self._stories_dir(), name), path)
         return path
 
@@ -266,10 +268,15 @@ class Game:
         for message in story.chat:
             # The player's lines stand out like in the game, the rest reads like a book
             lines += [f"> {message['content'].strip()}" if message['role'] == 'user' else message['content'].strip(), '']
-        path = os.path.join(self.export_dir.name, f"{name}.txt")
+        path = self._export_path(f"{name}.txt")
         with open(path, 'w', encoding='utf-8') as f:
             f.write('\n'.join(lines))
         return path
+
+    def _export_path(self, file_name: str) -> str:
+        # Made again when a temp cleaner took it while the game is open
+        os.makedirs(self.export_dir.name, mode=0o700, exist_ok=True)
+        return os.path.join(self.export_dir.name, file_name)
 
     def story_language(self, name: str) -> Optional[str]:
         language_code = self._load_story(name).language
@@ -332,9 +339,7 @@ class Game:
             raise GameError(self.text('error_too_far_back'))
         acted = len(story.chat) > 1 and story.chat[-2]['role'] == 'user'
         action = story.chat[-2]['content'] if acted else ''
-        story.chat = story.chat[:-2] if acted else story.chat[:-1]
-        story.messages = story.messages[:-2]
-        story.save(self._stories_dir())
+        self._change(story, chat=story.chat[:-2] if acted else story.chat[:-1], messages=story.messages[:-2])
         return action
 
     def edit(self, index: int, text: str) -> None:
@@ -342,21 +347,31 @@ class Game:
         # Saving an edit without changing anything shouldn't translate it again
         if not text.strip() or text == story.chat[index]['content']:
             return
-        story.chat[index] = {'role': story.chat[index]['role'], 'content': text}
+        role = story.chat[index]['role']
+        chat = story.chat[:index] + [{'role': role, 'content': text}] + story.chat[index + 1:]
+        messages = list(story.messages)
         # The game master only reads recent turns, older ones are in the memory
         message_index = self._message_index(index)
         if message_index is not None:
-            story.messages[message_index] = {'role': story.chat[index]['role'], 'content': self._translate(text, story.language, 'en')}
-        story.save(self._stories_dir())
+            messages[message_index] = {'role': role, 'content': self._translate(text, story.language, 'en')}
+        self._change(story, chat=chat, messages=messages)
 
     def edit_setting(self, setting: str) -> None:
         story = self._current_story()
         if not setting.strip():
             return
-        story.setting = setting
         # A new story is only saved with its first reply
         if story.chat:
-            story.save(self._stories_dir())
+            self._change(story, setting=setting)
+        else:
+            story.setting = setting
+
+    def _change(self, story: Story, **changes: Any) -> None:
+        with SAVE_LOCK:
+            # Saved first, so after a failed save the same thing can be tried again
+            replace(story, **changes).save(self._stories_dir())
+            for key, value in changes.items():
+                setattr(story, key, value)
 
     def characters(self) -> List[str]:
         return list_characters(self._characters_dir())
@@ -407,7 +422,8 @@ class Game:
         logger.info(f"Saved character {name}")
 
     def delete_character(self, name: str) -> None:
-        self._load_character(name)
+        if not name or not character_exists(self._characters_dir(), name):
+            raise GameError(self.text('error_character_not_found'))
         delete_character(self._characters_dir(), name)
         logger.info(f"Deleted character {name}")
 
@@ -448,9 +464,8 @@ class Game:
         if storyteller.cut_off:
             reply = _trim_unfinished(reply)
         # Only now, so a failed or stopped reply leaves the story as it was
-        story.messages = messages + [{'role': 'assistant', 'content': reply}]
-        story.chat = chat + [{'role': 'assistant', 'content': self._translate(reply, 'en', story.language)}]
-        story.save(self._stories_dir())
+        line = {'role': 'assistant', 'content': self._translate(reply, 'en', story.language)}
+        self._change(story, chat=chat + [line], messages=messages + [{'role': 'assistant', 'content': reply}])
         yield story.chat
 
     def _tell(self, storyteller: Union[Storyteller, OllamaStoryteller], messages: List[Dict[str, str]],

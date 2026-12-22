@@ -44,12 +44,11 @@ MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
 DIALOGUE = r'"[^"\n]+"|“[^”\n]+”|„[^“\n]+“|«[^»\n]+»|「[^」\n]+」|『[^』\n]+』'
 
 
-def _error(game: Game, e: Exception) -> gr.Error:
-    # Only gr.Error shows its text to the player, anything else is a bare "Error"
+def _error_text(game: Game, e: Exception) -> str:
     if isinstance(e, GameError):
-        return gr.Error(str(e))
+        return str(e)
     logger.error(f"Failed to open or save a file: {e}")
-    return gr.Error(game.text('error_file', problem=str(e)))
+    return game.text('error_file', problem=str(e))
 
 
 def _play(game: Game, turn: Iterator[List[Any]], acted: bool = False) -> Iterator[Any]:
@@ -60,7 +59,7 @@ def _play(game: Game, turn: Iterator[List[Any]], acted: bool = False) -> Iterato
             yield shown, gr.skip()
     except (GameError, OSError) as e:
         yield _story_chat(game), gr.skip()
-        raise _error(game, e)
+        raise gr.Error(_error_text(game, e))
     # Only now, so after Stop or an error the action is still there to send again
     if acted:
         yield shown, ''
@@ -150,12 +149,13 @@ def build_ui(game: Game) -> gr.Blocks:
         return component
 
     def show_errors(callback: Callable) -> Callable:
+        # Only gr.Error shows its text to the player, anything else is a bare "Error"
         @functools.wraps(callback)
         def wrapper(*args: Any) -> Any:
             try:
                 return callback(*args)
             except (GameError, OSError) as e:
-                raise _error(game, e)
+                raise gr.Error(_error_text(game, e))
         return wrapper
 
     # No usage reports to Gradio
@@ -262,11 +262,16 @@ def build_ui(game: Game) -> gr.Blocks:
                     gr.Dropdown(choices=_ideas(game), value=None)]
 
         def show_language(request: gr.Request) -> List[Any]:
-            game.use_browser_language(request.headers.get('accept-language', ''))
+            try:
+                game.use_browser_language(request.headers.get('accept-language', ''))
+            except OSError as e:
+                # Only a warning, the page still needs its words
+                gr.Warning(_error_text(game, e))
             if game.config.broken_path:
                 gr.Warning(game.text('settings_broken', path=game.config.broken_path))
             return relabel()
 
+        @show_errors
         def switch_language(name: str) -> List[Any]:
             game.set_interface_language(languages[name])
             return relabel()
