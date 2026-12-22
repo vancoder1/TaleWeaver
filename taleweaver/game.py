@@ -74,7 +74,7 @@ class Game:
         # An update can drop the provider the player picked, then it's the default again
         if self.config.get('ai_settings.provider') not in self.providers():
             logger.error(f"Failed to find provider {self.config.get('ai_settings.provider')}, using the default")
-            self.config.set('ai_settings.provider', self.config.defaults['ai_settings']['provider'])
+            self.config.settings['ai_settings'].pop('provider')
         provider = self.config.get('ai_settings.provider')
         base_url, api_key, model = self.provider_settings(provider)
         if provider == OLLAMA:
