@@ -475,8 +475,8 @@ def build_ui(game: Game) -> gr.Blocks:
         new_name.submit(rename_story, [saved_stories, new_name], [saved_stories, story_title], concurrency_id='story')
         duplicate_button.click(duplicate_story, saved_stories, saved_stories)
         import_button.upload(import_story, import_button, saved_stories)
-        # A long story takes a while to translate, the progress shows above the button
-        load_button.click(load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story', show_progress_on=story_info)
+        # A long story takes a while to translate, the progress shows over the saved story
+        load_button.click(load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story', show_progress_on=saved_stories)
         # The memory changes as the story is played, so it's read each time the tab opens
         memory_tab.select(show_memory, None, [note, facts, chapters, lore])
         save_memory_button.click(save_memory, [note, facts, chapters, lore], [note, facts, chapters, lore], concurrency_id='story')
