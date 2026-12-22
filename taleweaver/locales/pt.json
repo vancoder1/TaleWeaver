@@ -112,6 +112,7 @@
     "error_too_far_back": "“Tentar novamente” e “Desfazer” não voltam mais do que isso: a parte mais antiga já está na memória do narrador.",
     "error_character_name": "Use até 50 letras, números, espaços e hifens no nome do personagem.",
     "error_character_not_found": "Escolha um personagem para jogar ou crie um em Personagens.",
+    "error_file": "Não foi possível abrir ou salvar um arquivo. Talvez outro programa o esteja usando ou o disco esteja cheio. {problem}",
     "error_picture": "Não foi possível abrir essa imagem, tente um PNG ou JPG.",
     "error_translation": "Não foi possível traduzir a história agora, então ela continua no idioma original. Tente de novo mais tarde."
 }

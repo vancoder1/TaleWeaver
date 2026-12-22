@@ -8,6 +8,8 @@ import gradio as gr
 
 from taleweaver.game import OLLAMA, Game, GameError
 
+from loguru import logger
+
 CSS_PATH = os.path.join(os.path.dirname(__file__), 'ui.css')
 THEME = gr.themes.Base(
     primary_hue=gr.themes.colors.stone,
@@ -42,15 +44,11 @@ MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
 DIALOGUE = r'"[^"\n]+"|“[^”\n]+”|„[^“\n]+“|«[^»\n]+»|「[^」\n]+」|『[^』\n]+』'
 
 
-def _show_errors(callback: Callable) -> Callable:
-    # Only gr.Error shows its text to the player, anything else is a bare "Error"
-    @functools.wraps(callback)
-    def wrapper(*args: Any) -> Any:
-        try:
-            return callback(*args)
-        except GameError as e:
-            raise gr.Error(str(e))
-    return wrapper
+def _error_text(game: Game, e: Exception) -> str:
+    if isinstance(e, GameError):
+        return str(e)
+    logger.error(f"Failed to open or save a file: {e}")
+    return game.text('error_file', problem=str(e))
 
 
 def _play(game: Game, turn: Iterator[List[Any]], acted: bool = False) -> Iterator[Any]:
@@ -59,9 +57,9 @@ def _play(game: Game, turn: Iterator[List[Any]], acted: bool = False) -> Iterato
         for chat in turn:
             shown = _with_setting(game, chat)
             yield shown, gr.skip()
-    except GameError as e:
+    except (GameError, OSError) as e:
         yield _story_chat(game), gr.skip()
-        raise gr.Error(str(e))
+        raise gr.Error(_error_text(game, e))
     # Only now, so after Stop or an error the action is still there to send again
     if acted:
         yield shown, ''
@@ -149,6 +147,16 @@ def build_ui(game: Game) -> gr.Blocks:
         for prop, key in keys.items():
             setattr(component, prop, game.text(key))
         return component
+
+    def show_errors(callback: Callable) -> Callable:
+        # Only gr.Error shows its text to the player, anything else is a bare "Error"
+        @functools.wraps(callback)
+        def wrapper(*args: Any) -> Any:
+            try:
+                return callback(*args)
+            except (GameError, OSError) as e:
+                raise gr.Error(_error_text(game, e))
+        return wrapper
 
     # No usage reports to Gradio
     with gr.Blocks(theme=THEME, css_paths=CSS_PATH, title='TaleWeaver', analytics_enabled=False) as ui:
@@ -254,16 +262,21 @@ def build_ui(game: Game) -> gr.Blocks:
                     gr.Dropdown(choices=_ideas(game), value=None)]
 
         def show_language(request: gr.Request) -> List[Any]:
-            game.use_browser_language(request.headers.get('accept-language', ''))
+            try:
+                game.use_browser_language(request.headers.get('accept-language', ''))
+            except OSError as e:
+                # Only a warning, the page still needs its words
+                gr.Warning(_error_text(game, e))
             if game.config.broken_path:
                 gr.Warning(game.text('settings_broken', path=game.config.broken_path))
             return relabel()
 
+        @show_errors
         def switch_language(name: str) -> List[Any]:
             game.set_interface_language(languages[name])
             return relabel()
 
-        @_show_errors
+        @show_errors
         def start(name: str, story_setting: str, story_language: str, character_name: str) -> Any:
             game.start(name, story_setting, story_language, character_name)
             return _story_chat(game), _story_title(game), gr.Tabs(selected='play')
@@ -274,14 +287,14 @@ def build_ui(game: Game) -> gr.Blocks:
         def pick_story(name: str) -> Any:
             return gr.Dropdown(choices=game.list_stories(), value=name)
 
-        @_show_errors
+        @show_errors
         def load(name: str, story_language: str) -> Any:
             backup = game.load(name, story_language)
             if backup:
                 gr.Info(game.text('story_translated', name=name, backup=backup))
             return _story_chat(game), _story_title(game), gr.Tabs(selected='play')
 
-        @_show_errors
+        @show_errors
         def show_story(name: str) -> Any:
             delete_buttons = gr.Button(visible=True), gr.Button(visible=False)
             if not name:
@@ -296,7 +309,7 @@ def build_ui(game: Game) -> gr.Blocks:
             boxes = [gr.Textbox(value=text, interactive=bool(game.story)) for text in texts]
             return *boxes, gr.Dataframe(value=_lore_table(game), interactive=bool(game.story))
 
-        @_show_errors
+        @show_errors
         def save_memory(story_note: str, story_facts: str, story_chapters: str, story_lore: Any) -> Any:
             # A row added in the browser can come with empty cells
             rows = [(keys or '', text or '') for keys, text in story_lore]
@@ -307,22 +320,22 @@ def build_ui(game: Game) -> gr.Blocks:
         def ask_to_delete() -> Any:
             return gr.Button(visible=False), gr.Button(visible=True)
 
-        @_show_errors
+        @show_errors
         def delete_story(name: str) -> Any:
             game.delete_story(name)
             gr.Info(game.text('story_trashed', name=name))
             return gr.Dropdown(choices=game.list_stories(), value=None), _story_chat(game), _story_title(game)
 
-        @_show_errors
+        @show_errors
         def rename_story(name: str, renamed: str) -> Any:
             game.rename_story(name, renamed)
             return pick_story(renamed.strip()), _story_title(game)
 
-        @_show_errors
+        @show_errors
         def duplicate_story(name: str) -> Any:
             return pick_story(game.duplicate_story(name))
 
-        @_show_errors
+        @show_errors
         def import_story(path: str) -> Any:
             name = game.import_story(path)
             gr.Info(game.text('imported', name=name))
@@ -347,13 +360,13 @@ def build_ui(game: Game) -> gr.Blocks:
         def retry() -> Any:
             yield from _play(game, game.retry())
 
-        @_show_errors
+        @show_errors
         def undo(draft: str) -> Any:
             undone = game.undo()
             # Back in the box to fix and send again, unless a new action is typed there
             return _with_setting(game, game.story.chat), undone if undone and not draft.strip() else gr.skip()
 
-        @_show_errors
+        @show_errors
         def edit(data: gr.EditData) -> Any:
             if data.index == 0:
                 game.edit_setting(data.value)
@@ -374,7 +387,7 @@ def build_ui(game: Game) -> gr.Blocks:
             # The half-written reply was never saved, so the screen goes back to the save
             return (_story_chat(game), *idle())
 
-        @_show_errors
+        @show_errors
         def show_characters(shown: Optional[str], playing: Optional[str]) -> Any:
             names = game.characters()
             selected = game.selected_character()
@@ -383,7 +396,7 @@ def build_ui(game: Game) -> gr.Blocks:
             playing = playing if playing in names else selected
             return gr.Dropdown(choices=names, value=shown), gr.Dropdown(choices=names, value=playing)
 
-        @_show_errors
+        @show_errors
         def show_character(name: str) -> Any:
             delete_buttons = gr.Button(visible=True), gr.Button(visible=False)
             if not name:
@@ -392,13 +405,13 @@ def build_ui(game: Game) -> gr.Blocks:
             return (character_picture, name, character_backstory, *delete_buttons,
                     gr.DownloadButton(value=game.export_character(name), visible=True))
 
-        @_show_errors
+        @show_errors
         def import_character(path: str) -> Any:
             name = game.import_character(path)
             gr.Info(game.text('imported', name=name))
             return gr.Dropdown(choices=game.characters(), value=name), gr.Dropdown(choices=game.characters(), value=name)
 
-        @_show_errors
+        @show_errors
         def import_lore(path: str) -> Any:
             count = game.import_lore(path)
             gr.Info(game.text('lore_added', count=count))
@@ -407,14 +420,14 @@ def build_ui(game: Game) -> gr.Blocks:
         def new_character() -> Any:
             return gr.Dropdown(value=None), None, '', ''
 
-        @_show_errors
+        @show_errors
         def save_character(name: str, character_backstory: str, character_picture: str) -> Any:
             game.save_character(name, character_backstory, character_picture)
             gr.Info(game.text('character_saved', name=name.strip()))
             return (gr.Dropdown(choices=game.characters(), value=name.strip()), gr.Dropdown(choices=game.characters(), value=name.strip()),
                     _story_title(game), gr.DownloadButton(value=game.export_character(name.strip()), visible=True))
 
-        @_show_errors
+        @show_errors
         def delete_character(name: str) -> Any:
             game.delete_character(name)
             return gr.Dropdown(choices=game.characters(), value=None), gr.Dropdown(choices=game.characters(), value=game.selected_character())
@@ -428,7 +441,7 @@ def build_ui(game: Game) -> gr.Blocks:
         def describe_model(name: str, model_name: str) -> Any:
             return gr.Dropdown(info=game.model_description(name, model_name))
 
-        @_show_errors
+        @show_errors
         def save_ai_settings(name: str, address: str, key: str, model_name: str, prompt: str) -> None:
             game.save_ai_settings(name, address, key, model_name, prompt)
             gr.Info(game.text('ai_saved'))

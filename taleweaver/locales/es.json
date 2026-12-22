@@ -112,6 +112,7 @@
     "error_too_far_back": "«Reintentar» y «Deshacer» no llegan más atrás: la parte anterior ya está en la memoria del narrador.",
     "error_character_name": "Usa hasta 50 letras, números, espacios y guiones en el nombre del personaje.",
     "error_character_not_found": "Elige un personaje para jugar o crea uno en Personajes.",
+    "error_file": "No se pudo abrir o guardar un archivo. Puede que otro programa lo esté usando o que el disco esté lleno. {problem}",
     "error_picture": "No se pudo abrir esa imagen, prueba con un PNG o JPG.",
     "error_translation": "Ahora mismo no se pudo traducir la historia, así que se queda en su idioma. Inténtalo más tarde."
 }
