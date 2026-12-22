@@ -27,7 +27,7 @@ class Story:
     chapters: List[str] = field(default_factory=list)
     # What the game master sees, in English, only the recent part
     messages: List[Dict[str, str]] = field(default_factory=list)
-    # What the player sees, in their language, from the start, a translated line keeps its original
+    # What the player sees, in their language, translated lines keep their original
     chat: List[Dict[str, Any]] = field(default_factory=list)
 
     def save(self, stories_dir: str) -> None:

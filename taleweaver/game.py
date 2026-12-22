@@ -1,3 +1,4 @@
+import inspect
 import json
 import os
 import re
@@ -10,7 +11,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 import openai
 import requests
 from deep_translator import GoogleTranslator
-from deep_translator.exceptions import NotValidLength, RequestError, TooManyRequests, TranslationNotFound
+from deep_translator.exceptions import LanguageNotSupportedException, NotValidLength, RequestError, TooManyRequests, TranslationNotFound
 
 from taleweaver.character import PICTURE_ERRORS, Character, character_exists, delete_character, list_characters, picture_path, remove_picture, save_picture
 from taleweaver.config import SAVE_LOCK, Config
@@ -29,7 +30,7 @@ OLLAMA = 'Ollama'
 # deep-translator has no timeout of its own and can hang on a bad connection
 TRANSLATION_TIMEOUT = 20
 TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError,
-                      UnicodeError)
+                      UnicodeError, LanguageNotSupportedException)
 # Google's address takes about 9 KB, a byte is at most 3 characters in it
 TRANSLATION_PIECE_BYTES = 2700
 # 65 to 135 KB, more is a whole book that would take minutes of requests
@@ -294,8 +295,7 @@ class Game:
                 raise GameError(self.text('error_translation'))
             story.language = language_code
             # The backstory can be saved while a long story is translated
-            if self.story and self.story.name == name:
-                story.character = self.story.character
+            story.character = self._load_story(name).character
             story.save(self._stories_dir())
         if not story.character:
             story.character = self._old_story_character()
@@ -336,7 +336,8 @@ class Game:
     def edit(self, index: int, text: str) -> None:
         story = self._current_story()
         # Saving an edit without changing anything shouldn't translate it again
-        if not text.strip() or text == story.chat[index]['content']:
+        # Gradio shows it through cleandoc, so the line breaks around it are gone
+        if not text.strip() or inspect.cleandoc(text) == inspect.cleandoc(story.chat[index]['content']):
             return
         role = story.chat[index]['role']
         chat = story.chat[:index] + [{'role': role, 'content': text}] + story.chat[index + 1:]
@@ -456,7 +457,8 @@ class Game:
             reply = _trim_unfinished(reply)
         # Only now, so a failed or stopped reply leaves the story as it was
         line = {'role': 'assistant', 'content': self._translate(reply, 'en', story.language)}
-        if story.language != 'en':
+        # The same text back is a reply already written in the player's language
+        if line['content'] != reply:
             line['original'] = {'language': 'en', 'content': reply}
         self._change(story, chat=chat + [line], messages=messages + [{'role': 'assistant', 'content': reply}])
         yield story.chat

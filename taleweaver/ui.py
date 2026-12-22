@@ -289,7 +289,7 @@ def build_ui(game: Game) -> gr.Blocks:
 
         @show_errors
         def load(name: str, story_language: str, progress: gr.Progress = gr.Progress()) -> Any:
-            game.load(name, story_language, functools.partial(progress.tqdm, desc=game.text('translating')))
+            game.load(name, story_language, functools.partial(progress.tqdm, desc=game.text('translating'), unit=''))
             return _story_chat(game), _story_title(game), gr.Tabs(selected='play')
 
         @show_errors
@@ -476,7 +476,8 @@ def build_ui(game: Game) -> gr.Blocks:
         duplicate_button.click(duplicate_story, saved_stories, saved_stories)
         import_button.upload(import_story, import_button, saved_stories)
         # A long story takes a while to translate, the progress shows over the saved story
-        load_button.click(load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story', show_progress_on=saved_stories)
+        load_button.click(load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story',
+                          show_progress_on=[saved_stories, chat])
         # The memory changes as the story is played, so it's read each time the tab opens
         memory_tab.select(show_memory, None, [note, facts, chapters, lore])
         save_memory_button.click(save_memory, [note, facts, chapters, lore], [note, facts, chapters, lore], concurrency_id='story')
