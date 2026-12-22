@@ -64,8 +64,8 @@
     "idea_6_name": "비단길 여관",
     "idea_6_setting": "1271년, 비단길의 카라반 숙소. 오늘 밤 상인, 첩자, 순례자가 같은 안뜰을 쓰고 있는데, 새벽에 그중 한 명이 소매에 칸의 봉인된 편지를 넣은 채 죽은 채로 발견됐어요.",
     "story_info": "마지막 플레이 {date}, 답변 {replies}개",
-    "story_trashed": "{name}을(를) data/trash로 옮겼어요.",
-    "story_translated": "{name}을(를) 번역했어요. 이전 버전은 data/trash에 {backup}(으)로 있어요.",
+    "story_trashed": "{name}을(를) {folder}로 옮겼어요.",
+    "translating": "번역 중",
     "imported": "{name}을(를) 가져왔어요.",
 
     "character": "캐릭터",

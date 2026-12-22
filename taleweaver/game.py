@@ -1,3 +1,4 @@
+import inspect
 import json
 import os
 import re
@@ -10,13 +11,13 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 import openai
 import requests
 from deep_translator import GoogleTranslator
-from deep_translator.exceptions import NotValidLength, RequestError, TooManyRequests, TranslationNotFound
+from deep_translator.exceptions import LanguageNotSupportedException, NotValidLength, RequestError, TooManyRequests, TranslationNotFound
 
 from taleweaver.character import PICTURE_ERRORS, Character, character_exists, delete_character, list_characters, picture_path, remove_picture, save_picture
 from taleweaver.config import SAVE_LOCK, Config
 from taleweaver.formats import PNG_SIGNATURE, READ_ERRORS, character_card, fill_names, read_card, read_lore, read_story, write_card
 from taleweaver.memory import LORE_MESSAGES, fold, merge_chapters, prune_facts, story_memory, world_notes
-from taleweaver.story import Story, back_up_story, free_name, is_valid_name, last_played, list_stories, lore_entry, story_exists, story_file, trash_story
+from taleweaver.story import Story, free_name, is_valid_name, last_played, list_stories, lore_entry, story_exists, story_file, trash_story
 from taleweaver.storyteller import OllamaStoryteller, Storyteller
 from taleweaver.texts import FALLBACK, Texts, pick_language
 
@@ -29,7 +30,7 @@ OLLAMA = 'Ollama'
 # deep-translator has no timeout of its own and can hang on a bad connection
 TRANSLATION_TIMEOUT = 20
 TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError,
-                      UnicodeError)
+                      UnicodeError, LanguageNotSupportedException)
 # Google's address takes about 9 KB, a byte is at most 3 characters in it
 TRANSLATION_PIECE_BYTES = 2700
 # 65 to 135 KB, more is a whole book that would take minutes of requests
@@ -282,34 +283,24 @@ class Game:
         language_code = self._load_story(name).language
         return next((language for language, code in self.config.get('game_options.languages').items() if code == language_code), None)
 
-    def load(self, name: str, language: str) -> Optional[str]:
+    def load(self, name: str, language: str, track: Callable = iter) -> None:
         story = self._load_story(name)
         language_code = self._language_code(language)
-        backup = None
         if story.language != language_code:
             try:
-                story.chat = [self._translate_message(message, story.language, language_code) for message in story.chat]
+                story.chat = [self._translate_message(message, story.language, language_code) for message in track(story.chat)]
             except TRANSLATION_ERRORS as e:
                 # Half a translation would leave the story mixed, so keep it as it was
                 logger.error(f"Failed to translate story {name}: {e}")
                 raise GameError(self.text('error_translation'))
             story.language = language_code
-            if story.chat:
-                backup = self._back_up_story(name)
+            # The backstory can be saved while a long story is translated
+            story.character = self._load_story(name).character
             story.save(self._stories_dir())
         if not story.character:
             story.character = self._old_story_character()
         self.story = story
         logger.info(f"Loaded story {name}")
-        return backup
-
-    def _back_up_story(self, name: str) -> str:
-        try:
-            # Each machine translation loses a little, so the old one is kept in the trash
-            return back_up_story(self._stories_dir(), self.config.get('application_paths.trash_dir'), name)
-        except OSError as e:
-            logger.error(f"Failed to back up story {name}: {e}")
-            raise GameError(self.text('error_translation'))
 
     def act(self, text: str) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
@@ -345,7 +336,8 @@ class Game:
     def edit(self, index: int, text: str) -> None:
         story = self._current_story()
         # Saving an edit without changing anything shouldn't translate it again
-        if not text.strip() or text == story.chat[index]['content']:
+        # Gradio shows it through cleandoc, so the line breaks around it are gone
+        if not text.strip() or inspect.cleandoc(text) == inspect.cleandoc(story.chat[index]['content']):
             return
         role = story.chat[index]['role']
         chat = story.chat[:index] + [{'role': role, 'content': text}] + story.chat[index + 1:]
@@ -465,6 +457,9 @@ class Game:
             reply = _trim_unfinished(reply)
         # Only now, so a failed or stopped reply leaves the story as it was
         line = {'role': 'assistant', 'content': self._translate(reply, 'en', story.language)}
+        # The same text back is a reply already written in the player's language
+        if line['content'] != reply:
+            line['original'] = {'language': 'en', 'content': reply}
         self._change(story, chat=chat + [line], messages=messages + [{'role': 'assistant', 'content': reply}])
         yield story.chat
 
@@ -586,8 +581,13 @@ class Game:
         # Google drops the line breaks around it, they keep the paragraphs apart
         return piece[:len(piece) - len(piece.lstrip())] + translated + piece[len(piece.rstrip()):]
 
-    def _translate_message(self, message: Dict[str, str], source: str, target: str) -> Dict[str, str]:
-        return {'role': message['role'], 'content': self._translate_or_raise(message['content'], source, target)}
+    def _translate_message(self, message: Dict[str, Any], source: str, target: str) -> Dict[str, Any]:
+        # Each machine translation loses a little, so it's always made from the original
+        original = message.get('original') or {'language': source, 'content': message['content']}
+        if original['language'] == target:
+            return {'role': message['role'], 'content': original['content']}
+        translated = self._translate_or_raise(original['content'], original['language'], target)
+        return {'role': message['role'], 'content': translated, 'original': original}
 
     def _load_story(self, name: str) -> Story:
         if not name or not is_valid_name(name):
@@ -686,7 +686,12 @@ def _is_story(story: Story) -> bool:
         isinstance(entry, dict) and isinstance(entry.get('text'), str) and isinstance(entry.get('keys'), list)
         and all(isinstance(key, str) for key in entry['keys']) for entry in story.lore)
     return (lore_ok and all(isinstance(text, str) for text in story.facts + story.chapters)
-            and all(isinstance(m, dict) and m.get('role') in ROLES and isinstance(m.get('content'), str) for m in messages))
+            and all(isinstance(m, dict) and m.get('role') in ROLES and isinstance(m.get('content'), str) for m in messages)
+            and all(_is_original(m['original']) for m in messages if 'original' in m))
+
+
+def _is_original(original: Any) -> bool:
+    return isinstance(original, dict) and all(isinstance(original.get(key), str) for key in ('language', 'content'))
 
 
 def _clean_name(name: str) -> str:

@@ -204,7 +204,7 @@ def build_ui(game: Game) -> gr.Blocks:
                         with gr.Row():
                             duplicate_button = say(gr.Button(size='sm', min_width=80), value='duplicate')
                             delete_button = say(gr.Button(size='sm', min_width=80), value='delete')
-                        # Deleting takes a second click, the story goes to data/trash
+                        # Deleting takes a second click, the story goes to the trash
                         confirm_delete_button = say(gr.Button(variant='stop', size='sm', visible=False), value='confirm_delete_story')
                         with say(gr.Accordion(open=False), label='rename_and_download'):
                             new_name = say(gr.Textbox(max_lines=1), label='new_name')
@@ -288,10 +288,8 @@ def build_ui(game: Game) -> gr.Blocks:
             return gr.Dropdown(choices=game.list_stories(), value=name)
 
         @show_errors
-        def load(name: str, story_language: str) -> Any:
-            backup = game.load(name, story_language)
-            if backup:
-                gr.Info(game.text('story_translated', name=name, backup=backup))
+        def load(name: str, story_language: str, progress: gr.Progress = gr.Progress()) -> Any:
+            game.load(name, story_language, functools.partial(progress.tqdm, desc=game.text('translating'), unit=''))
             return _story_chat(game), _story_title(game), gr.Tabs(selected='play')
 
         @show_errors
@@ -323,7 +321,7 @@ def build_ui(game: Game) -> gr.Blocks:
         @show_errors
         def delete_story(name: str) -> Any:
             game.delete_story(name)
-            gr.Info(game.text('story_trashed', name=name))
+            gr.Info(game.text('story_trashed', name=name, folder=game.config.get('application_paths.trash_dir')))
             return gr.Dropdown(choices=game.list_stories(), value=None), _story_chat(game), _story_title(game)
 
         @show_errors
@@ -477,7 +475,9 @@ def build_ui(game: Game) -> gr.Blocks:
         new_name.submit(rename_story, [saved_stories, new_name], [saved_stories, story_title], concurrency_id='story')
         duplicate_button.click(duplicate_story, saved_stories, saved_stories)
         import_button.upload(import_story, import_button, saved_stories)
-        load_button.click(load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story')
+        # A long story takes a while to translate, the progress shows over the saved story
+        load_button.click(load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story',
+                          show_progress_on=[saved_stories, chat])
         # The memory changes as the story is played, so it's read each time the tab opens
         memory_tab.select(show_memory, None, [note, facts, chapters, lore])
         save_memory_button.click(save_memory, [note, facts, chapters, lore], [note, facts, chapters, lore], concurrency_id='story')
