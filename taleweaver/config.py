@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 import threading
@@ -21,6 +22,7 @@ class Config:
         self.settings_path = settings_path
         # Where a settings.json that can't be read goes, so its API key isn't lost
         self.broken_path: Optional[str] = None
+        self.broken_moved = False
         self.defaults = self._read(defaults_path)
         self.settings = self._read_settings(settings_path)
 
@@ -37,10 +39,13 @@ class Config:
         if not os.path.exists(path):
             return {}
         try:
-            return self._read(path)
+            settings = self._read(path)
         except ValueError:
-            self.broken_path = f"{path}.broken-{time.strftime('%Y%m%d-%H%M%S')}"
-            return {}
+            settings = None
+        if isinstance(settings, dict):
+            return settings
+        self.broken_path = f"{path}.broken-{time.strftime('%Y%m%d-%H%M%S')}"
+        return {}
 
     def get(self, key: str) -> Any:
         try:
@@ -52,13 +57,17 @@ class Config:
         *parents, last = key.split('.')
         with SAVE_LOCK:
             # Only now, the start script reads the settings before the game does
-            if self.broken_path and not os.path.exists(self.broken_path):
+            if self.broken_path and not self.broken_moved:
                 _replace(self.settings_path, self.broken_path)
-            section = self.settings
+                self.broken_moved = True
+            settings = copy.deepcopy(self.settings)
+            section = settings
             for part in parents:
                 section = section.setdefault(part, {})
             section[last] = value
-            write_json(self.settings_path, self.settings)
+            write_json(self.settings_path, settings)
+            # Only now, or trying again after a failed save would find nothing to save
+            self.settings = settings
 
 
 def write_json(path: str, data: Dict[str, Any]) -> None:

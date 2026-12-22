@@ -644,7 +644,7 @@ def _is_address(address: str) -> bool:
     except requests.RequestException:
         return False
     # Cloudflare's address comes with a YOUR_ACCOUNT_ID to fill in
-    return address.startswith(('http://', 'https://')) and 'YOUR_' not in address
+    return address.lower().startswith(('http://', 'https://')) and 'YOUR_' not in address
 
 
 def _is_story(story: Story) -> bool:
