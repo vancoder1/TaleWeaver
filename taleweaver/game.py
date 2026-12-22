@@ -411,6 +411,9 @@ class Game:
         logger.info(f"Deleted character {name}")
 
     def save_ai_settings(self, provider: str, base_url: str, api_key: str, model: str, system_prompt: str) -> None:
+        # Empty until the page has loaded, or when the player cleared a box
+        if provider not in self.providers() or not (base_url or '').strip() or not (model or '').strip():
+            raise GameError(self.text('error_ai_settings'))
         # The openai client won't even start without a key
         if provider != OLLAMA and not api_key.strip() and not self.has_key(provider):
             raise GameError(self.text('error_api_key'))

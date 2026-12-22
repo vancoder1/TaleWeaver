@@ -97,6 +97,7 @@
     "error_rate_limit": "El límite gratuito de este proveedor se ha agotado por ahora. Espera un rato o elige otro proveedor en Ajustes.",
     "error_ollama": "Ollama no responde. Comprueba que esté en marcha y que tenga el modelo de Ajustes: ollama pull seguido del nombre del modelo.",
     "error_api_key": "No se aceptó la clave de API. Pon la tuya en Ajustes.",
+    "error_ai_settings": "Primero elige un proveedor, una dirección del servidor y un modelo.",
     "error_ai_generation": "El narrador no pudo responder. Inténtalo de nuevo.",
     "error_story_name": "Usa hasta 50 letras, números, espacios y guiones en el nombre de la historia.",
     "error_story_exists": "Ya hay una historia con ese nombre. Cárgala o elige otro nombre.",

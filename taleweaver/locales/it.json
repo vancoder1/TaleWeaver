@@ -97,6 +97,7 @@
     "error_rate_limit": "Il limite gratuito di questo provider è esaurito per ora. Aspetta un po' o scegli un altro provider nelle Opzioni.",
     "error_ollama": "Ollama non risponde. Controlla che sia in esecuzione e che abbia il modello scelto nelle Opzioni: ollama pull seguito dal nome del modello.",
     "error_api_key": "La chiave API non è stata accettata. Inserisci la tua nelle Opzioni.",
+    "error_ai_settings": "Scegli prima un provider, un indirizzo del server e un modello.",
     "error_ai_generation": "Il master non è riuscito a rispondere. Riprova.",
     "error_story_name": "Per il nome della storia usa fino a 50 tra lettere, numeri, spazi e trattini.",
     "error_story_exists": "Esiste già una storia con questo nome. Caricala o scegli un altro nome.",
