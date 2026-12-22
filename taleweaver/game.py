@@ -74,7 +74,7 @@ class Game:
         # An update can drop the provider the player picked, then it's the default again
         if self.config.get('ai_settings.provider') not in self.providers():
             logger.error(f"Failed to find provider {self.config.get('ai_settings.provider')}, using the default")
-            self.config.set('ai_settings.provider', self.config.defaults['ai_settings']['provider'])
+            self.config.settings['ai_settings'].pop('provider')
         provider = self.config.get('ai_settings.provider')
         base_url, api_key, model = self.provider_settings(provider)
         if provider == OLLAMA:
@@ -411,6 +411,11 @@ class Game:
         logger.info(f"Deleted character {name}")
 
     def save_ai_settings(self, provider: str, base_url: str, api_key: str, model: str, system_prompt: str) -> None:
+        # Empty until the page has loaded, or when the player cleared a box
+        if provider not in self.providers() or not (base_url or '').strip() or not (model or '').strip():
+            raise GameError(self.text('error_ai_settings'))
+        if not _is_address(base_url.strip()):
+            raise GameError(self.text('error_address'))
         # The openai client won't even start without a key
         if provider != OLLAMA and not api_key.strip() and not self.has_key(provider):
             raise GameError(self.text('error_api_key'))
@@ -630,6 +635,16 @@ class Game:
 
     def _provider_setting(self, provider: str, key: str) -> Any:
         return self.config.get(f'ai_settings.providers.{provider}.{key}')
+
+
+def _is_address(address: str) -> bool:
+    try:
+        # Nothing is sent, this only takes the address apart
+        requests.Request('GET', address).prepare()
+    except requests.RequestException:
+        return False
+    # Cloudflare's address comes with a YOUR_ACCOUNT_ID to fill in
+    return address.lower().startswith(('http://', 'https://')) and 'YOUR_' not in address
 
 
 def _is_story(story: Story) -> bool:

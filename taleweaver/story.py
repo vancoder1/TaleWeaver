@@ -5,7 +5,7 @@ import shutil
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List
 
-from taleweaver.config import write_json
+from taleweaver.config import SAVE_LOCK, write_json
 
 # The name becomes a file name, so no slashes, dots or other surprises
 STORY_NAME = re.compile(r'[\w -]{1,50}')
@@ -33,7 +33,9 @@ class Story:
 
     def save(self, stories_dir: str) -> None:
         os.makedirs(stories_dir, exist_ok=True)
-        write_json(story_file(stories_dir, self.name), asdict(self))
+        # Read inside the lock, so the last save always has the newest story
+        with SAVE_LOCK:
+            write_json(story_file(stories_dir, self.name), asdict(self))
 
     @classmethod
     def load(cls, stories_dir: str, name: str) -> 'Story':
@@ -44,7 +46,8 @@ class Story:
 
     @classmethod
     def read(cls, path: str) -> 'Story':
-        with open(path, 'r', encoding='utf-8') as f:
+        # Notepad can add a BOM when a save is edited by hand
+        with open(path, 'r', encoding='utf-8-sig') as f:
             return cls.from_dict(json.load(f))
 
     @classmethod

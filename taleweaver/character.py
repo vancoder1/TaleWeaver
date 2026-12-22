@@ -25,7 +25,7 @@ class Character:
 
     @classmethod
     def load(cls, characters_dir: str, name: str) -> 'Character':
-        with open(_character_path(characters_dir, name), 'r', encoding='utf-8') as f:
+        with open(_character_path(characters_dir, name), 'r', encoding='utf-8-sig') as f:
             character = cls(**json.load(f))
         # A copy made by hand still has the old name inside
         character.name = name
