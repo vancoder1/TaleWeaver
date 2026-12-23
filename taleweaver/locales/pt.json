@@ -9,6 +9,8 @@
     "act": "Agir",
     "stop": "Parar",
     "continue": "Continuar",
+    "earlier_version": "‹ Versão anterior",
+    "later_version": "Próxima versão ›",
     "action_hint": "Enter em uma linha vazia continua a história. Comece com \"AI,\" (exatamente assim) para perguntar algo ao narrador fora da história.",
     "empty_story": "Comece uma história nova ou carregue uma salva na Biblioteca.",
     "playing_as": "Jogando como {name}",

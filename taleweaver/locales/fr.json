@@ -9,6 +9,8 @@
     "act": "Agir",
     "stop": "Stop",
     "continue": "Continuer",
+    "earlier_version": "‹ Version précédente",
+    "later_version": "Version suivante ›",
     "action_hint": "Entrée sur une ligne vide fait avancer l'histoire. Commencez par \"AI,\" (exactement ainsi) pour poser une question au maître du jeu en dehors de l'histoire.",
     "empty_story": "Commencez une nouvelle histoire ou chargez-en une sauvegardée dans la Bibliothèque.",
     "playing_as": "Vous jouez {name}",

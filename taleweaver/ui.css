@@ -162,6 +162,30 @@ button[role="tab"][aria-selected="true"] {
     padding: 0.08em 0.1em 0 0;
 }
 
+#versions {
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: center;
+}
+
+#version-count {
+    flex: 0 0 auto;
+    width: auto;
+    white-space: nowrap;
+}
+
+/* An open edit box keeps its text, saving it after a switch would overwrite the other version */
+div:has(#story textarea) #versions {
+    visibility: hidden;
+}
+
+/* The story gives them its room, so the action box stays on the screen */
+@media (min-width: 501px) {
+    div:has(#versions:not(.hide)) #story {
+        height: calc(100dvh - 375px) !important;
+    }
+}
+
 #actions {
     margin-top: 1rem;
 }
@@ -197,6 +221,15 @@ input:focus {
 
     #story {
         height: calc(100dvh - 400px) !important;
+    }
+
+    div:has(#versions:not(.hide)) #story {
+        height: calc(100dvh - 445px) !important;
+    }
+
+    #versions button {
+        flex: 1 1 0 !important;
+        min-width: 0 !important;
     }
 
     #action {

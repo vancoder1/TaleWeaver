@@ -402,15 +402,21 @@ class Game:
     def load(self, name: str, language: str, track: Callable = iter) -> None:
         story = self._load_story(name)
         language_code = self._language_code(language)
+        # A save changed by hand can end on something else than the reply they belong to
+        if not all(lines and lines[-1]['role'] == 'assistant' for lines in (story.chat, story.messages)):
+            story.versions = []
+            story.version = 0
         story.character = story.character or self._old_story_character()
         if story.language != language_code:
             done = self.translated.setdefault(name, {})
             try:
-                story.chat = [self._translate_message(message, story, language_code, done) for message in track(story.chat)]
+                chat = [self._translate_message(message, story, language_code, done) for message in track(story.chat)]
             except TRANSLATION_ERRORS as e:
                 # Half a translation would leave the story mixed, so keep it as it was
                 logger.error(f"Failed to translate story {name}: {e}")
                 raise GameError(self.text('error_translation'))
+            self._translate_versions(story, language_code, track, done)
+            story.chat = chat
             story.language = language_code
             # The backstory can be saved while a long story is translated
             story.character = self._load_story(name).character or story.character
@@ -419,36 +425,77 @@ class Game:
         self.story = story
         logger.info(f"Loaded story {name}")
 
+    def _translate_versions(self, story: Story, target: str, track: Callable, done: Dict[Tuple[str, str, str], str]) -> None:
+        try:
+            story.versions = [{**version, 'line': self._translate_message(version['line'], story, target, done)}
+                              for version in track(story.versions)]
+        except TRANSLATION_ERRORS as e:
+            # The story itself is translated, these are only the replies nobody picked
+            logger.error(f"Failed to translate the other versions of a reply in {story.name}: {e}")
+            story.versions = []
+            story.version = 0
+
     def act(self, text: str) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
         chat = story.chat + [{'role': 'user', 'content': text}]
         # Shown before the fold, which is a whole extra request
         yield chat
         self._fold_old_messages()
-        yield from self._reply(chat, story.messages, self._translate(text, story.language, 'en'))
+        yield from self._reply(chat, story.messages, self._translate(text, story.language, 'en'), [])
 
     def continue_story(self) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
         self._fold_old_messages()
+        if self._is_unanswered():
+            yield from self._reply(story.chat, story.messages[:-1], story.messages[-1]['content'], [])
+            return
         request = CONTINUE_PROMPT if story.chat else START_PROMPT
-        yield from self._reply(story.chat, story.messages, request)
+        yield from self._reply(story.chat, story.messages, request, [])
 
     def retry(self) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
         if len(story.messages) < 2:
             raise GameError(self.text('error_too_far_back'))
         # The same request again, without the reply it got
-        yield from self._reply(story.chat[:-1], story.messages[:-2], story.messages[-2]['content'])
+        yield from self._reply(story.chat[:-1], story.messages[:-2], story.messages[-2]['content'], self._versions())
+
+    def switch_version(self, step: int) -> None:
+        story = self._current_story()
+        position = story.version + step
+        # A click can come after the next turn already let go of them
+        if not 0 <= position < len(story.versions):
+            return
+        versions = self._versions()
+        picked = versions[position]
+        message = {'role': 'assistant', 'content': picked['message']}
+        self._change(story, chat=story.chat[:-1] + [picked['line']], messages=story.messages[:-1] + [message], versions=versions, version=position)
+
+    def _versions(self) -> List[Dict[str, Any]]:
+        story = self._current_story()
+        # The one on screen as it is now, it could have been edited
+        current = {'line': story.chat[-1], 'message': story.messages[-1]['content']}
+        return story.versions[:story.version] + [current] + story.versions[story.version + 1:]
 
     def undo(self) -> str:
         story = self._current_story()
+        if self._is_unanswered():
+            action = story.chat[-1]['content']
+            self._change(story, chat=story.chat[:-1], messages=story.messages[:-1])
+            return action
         # Older turns are folded into the memory and can't be taken back out
         if len(story.messages) < 2:
             raise GameError(self.text('error_too_far_back'))
-        acted = len(story.chat) > 1 and story.chat[-2]['role'] == 'user'
+        # v1.0.0 asked to go on even after a line nobody answered, that line stays
+        asked = story.messages[-2]['content'] in (START_PROMPT, CONTINUE_PROMPT)
+        acted = len(story.chat) > 1 and story.chat[-2]['role'] == 'user' and not asked
         action = story.chat[-2]['content'] if acted else ''
-        self._change(story, chat=story.chat[:-2] if acted else story.chat[:-1], messages=story.messages[:-2])
+        self._change(story, chat=story.chat[:-2] if acted else story.chat[:-1], messages=story.messages[:-2], versions=[], version=0)
         return action
+
+    def _is_unanswered(self) -> bool:
+        # An imported chat can end on the player's line
+        messages = self._current_story().messages
+        return bool(messages) and messages[-1]['role'] == 'user'
 
     def edit(self, index: int, text: str) -> None:
         story = self._current_story()
@@ -565,7 +612,8 @@ class Game:
                 self.config.set(key, value)
         self.storyteller = self._initialize_storyteller()
 
-    def _reply(self, chat: List[Dict[str, str]], history: List[Dict[str, str]], request: str) -> Iterator[List[Dict[str, str]]]:
+    def _reply(self, chat: List[Dict[str, str]], history: List[Dict[str, str]], request: str,
+               earlier: List[Dict[str, Any]]) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
         yield chat
         messages = history + [{'role': 'user', 'content': request}]
@@ -582,7 +630,9 @@ class Game:
             # Stop can cut in here too, translating takes a while
             yield chat
         # Only now, so a failed or stopped reply leaves the story as it was
-        self._change(story, chat=chat + [line], messages=messages + [{'role': 'assistant', 'content': reply}])
+        versions = earlier + [{'line': line, 'message': reply}] if earlier else []
+        self._change(story, chat=chat + [line], messages=messages + [{'role': 'assistant', 'content': reply}],
+                     versions=versions, version=len(earlier))
         yield story.chat
 
     def _reply_line(self, reply: str, story: Story) -> Dict[str, Any]:
@@ -905,7 +955,11 @@ def _is_story(story: Story) -> bool:
     lists = [story.facts, story.chapters, story.messages, story.chat]
     if not all(isinstance(text, str) for text in texts) or not all(isinstance(items, list) for items in lists):
         return False
-    messages = story.messages + story.chat
+    versions_ok = isinstance(story.versions, list) and all(
+        isinstance(version, dict) and isinstance(version.get('message'), str) for version in story.versions)
+    if not versions_ok or not isinstance(story.version, int) or not 0 <= story.version <= max(len(story.versions) - 1, 0):
+        return False
+    messages = story.messages + story.chat + [version.get('line') for version in story.versions]
     lore_ok = isinstance(story.lore, list) and all(
         isinstance(entry, dict) and isinstance(entry.get('text'), str) and isinstance(entry.get('keys'), list)
         and all(isinstance(key, str) for key in entry['keys']) for entry in story.lore)

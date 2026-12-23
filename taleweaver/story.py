@@ -29,6 +29,10 @@ class Story:
     messages: List[Dict[str, str]] = field(default_factory=list)
     # What the player sees, in their language, translated lines keep their original
     chat: List[Dict[str, Any]] = field(default_factory=list)
+    # Every try at the last reply: {"line": from chat, "message": its English}
+    versions: List[Dict[str, Any]] = field(default_factory=list)
+    # Which of them the story goes on from
+    version: int = 0
 
     def save(self, stories_dir: str) -> None:
         os.makedirs(stories_dir, exist_ok=True)
