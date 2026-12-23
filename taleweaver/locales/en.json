@@ -32,6 +32,10 @@
     "lore_hint": "A note is sent to the game master only when one of its words, split by commas, comes up in the last few turns. A note with no words is always sent.",
     "save_memory": "Save memory",
     "import_lore": "Import world notes",
+    "recent_turns": "Last turns",
+    "context_size": "The next turn sends the game master about {size} tokens.",
+    "context_of_limit": "The next turn sends the game master about {size} of the {limit} tokens it can read.",
+    "context_full": "That's too much, so part of it gets cut off. Shorten the setting, the backstory, the note, the facts or the chapters.",
     "memory_saved": "Memory saved.",
     "lore_added": "Added {count} world notes.",
 

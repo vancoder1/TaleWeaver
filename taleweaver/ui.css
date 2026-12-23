@@ -232,6 +232,7 @@ div:has(#story textarea) #versions {
 #hint p,
 #memory-hint p,
 #lore-hint p,
+#context p,
 #character-hint p,
 #story-info p {
     font-size: 0.8rem;

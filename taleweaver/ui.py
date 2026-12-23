@@ -115,6 +115,27 @@ def _memory_texts(game: Game) -> Tuple[str, str, str]:
     return note, '\n'.join(facts), '\n\n'.join(chapters)
 
 
+def _number(value: int) -> str:
+    # A comma would be a decimal point in half of the languages
+    return f"{value:,}".replace(',', '\u202f')
+
+
+def _context_text(game: Game) -> str:
+    if not game.story:
+        return ''
+    sizes = game.context_sizes()
+    size = sum(sizes.values())
+    limit = game.context_limit()
+    if limit:
+        words = game.text('context_of_limit', size=_number(size), limit=_number(limit))
+    else:
+        words = game.text('context_size', size=_number(size))
+    if limit and size > limit:
+        words = f"{words} **{game.text('context_full')}**"
+    parts = ' · '.join(f"{game.text(key)} {_number(part)}" for key, part in sizes.items() if part)
+    return f"{words}\n\n{parts}"
+
+
 def _lore_table(game: Game) -> Dict[str, Any]:
     lore = game.memory()[3] if game.story else []
     # An empty row to type the first one in
@@ -206,6 +227,7 @@ def build_ui(game: Game) -> gr.Blocks:
                     wrap=True, column_widths=['30%', '70%'], elem_id='lore',
                 ), label='lore_label')
                 say(gr.Markdown(elem_id='lore-hint'), value='lore_hint')
+                context = gr.Markdown(elem_id='context')
                 with gr.Row():
                     save_memory_button = say(gr.Button(variant='primary'), value='save_memory')
                     import_lore_button = say(gr.UploadButton(file_types=LORE_FILES), label='import_lore')
@@ -366,7 +388,7 @@ def build_ui(game: Game) -> gr.Blocks:
             # Nothing to edit until a story is loaded
             texts = _memory_texts(game) if game.story else ('', '', '')
             boxes = [gr.Textbox(value=text, interactive=bool(game.story)) for text in texts]
-            return *boxes, gr.Dataframe(value=_lore_table(game), interactive=bool(game.story))
+            return *boxes, gr.Dataframe(value=_lore_table(game), interactive=bool(game.story)), _context_text(game)
 
         @show_errors
         def save_memory(story_note: str, story_facts: str, story_chapters: str, story_lore: Any) -> Any:
@@ -639,9 +661,10 @@ def build_ui(game: Game) -> gr.Blocks:
         ).then(loaded, None, [*load_controls, story_tab], queue=False).then(**update_versions)
         stop_load_button.click(stop_load, None, stop_load_button, queue=False)
         # The memory changes as the story is played, so it's read each time the tab opens
-        memory_tab.select(show_memory, None, [note, facts, chapters, lore])
-        save_memory_button.click(save_memory, [note, facts, chapters, lore], [note, facts, chapters, lore], concurrency_id='story')
-        import_lore_button.upload(import_lore, import_lore_button, [note, facts, chapters, lore], concurrency_id='story')
+        memory_boxes = [note, facts, chapters, lore]
+        memory_tab.select(show_memory, None, [*memory_boxes, context])
+        save_memory_button.click(save_memory, memory_boxes, [*memory_boxes, context], concurrency_id='story')
+        import_lore_button.upload(import_lore, import_lore_button, [*memory_boxes, context], concurrency_id='story')
         characters_tab.select(show_characters, [characters, play_as], [characters, play_as])
         library_tab.select(show_characters, [characters, play_as], [characters, play_as])
         characters.change(show_character, characters,

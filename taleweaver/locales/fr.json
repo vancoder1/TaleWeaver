@@ -32,6 +32,10 @@
     "lore_hint": "Une note n'est envoyée au maître du jeu que si l'un de ses mots, séparés par des virgules, apparaît dans les derniers tours. Une note sans mots est toujours envoyée.",
     "save_memory": "Enregistrer la mémoire",
     "import_lore": "Importer des notes du monde",
+    "recent_turns": "Derniers tours",
+    "context_size": "Le prochain tour envoie au maître du jeu environ {size} tokens.",
+    "context_of_limit": "Le prochain tour envoie au maître du jeu environ {size} des {limit} tokens qu'il peut lire.",
+    "context_full": "C'est trop, une partie sera coupée. Raccourcissez l'univers, le passé, la note, les faits ou les chapitres.",
     "memory_saved": "Mémoire enregistrée.",
     "lore_added": "{count} notes du monde ajoutées.",
 
