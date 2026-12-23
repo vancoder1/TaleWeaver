@@ -248,7 +248,7 @@ def build_ui(game: Game) -> gr.Blocks:
                     download_card = say(gr.DownloadButton(size='sm', visible=False), label='download_card')
                 say(gr.Markdown(elem_id='character-hint'), value='character_hint')
 
-            with say(gr.Tab('', id='settings'), label='tab_settings'):
+            with say(gr.Tab('', id='settings'), label='tab_settings') as settings_tab:
                 interface_language = say(gr.Dropdown(choices=list(languages), value=game.language_name(game.interface_language())),
                                          label='interface_language')
                 provider = say(gr.Dropdown(choices=game.providers(), value=None), label='provider')
@@ -501,6 +501,9 @@ def build_ui(game: Game) -> gr.Blocks:
             return (address, gr.Textbox(value='', placeholder=_key_placeholder(game, name)),
                     gr.Dropdown(choices=game.models(name), value=model_name, info=game.model_description(name, model_name)))
 
+        def list_models(name: str) -> Any:
+            return gr.Dropdown(choices=game.all_models(name)) if name else gr.skip()
+
         def describe_model(name: str, model_name: str) -> Any:
             return gr.Dropdown(info=game.model_description(name, model_name))
 
@@ -571,8 +574,12 @@ def build_ui(game: Game) -> gr.Blocks:
         confirm_delete_character_button.click(delete_character, characters, [characters, play_as])
         # Switching provider shows its saved address, key and model, saving picks it
         provider.change(show_provider, provider, [base_url, api_key, model])
+        # Only while the settings are open, so loading the page doesn't ask any provider
+        list_quietly = {'fn': list_models, 'inputs': provider, 'outputs': model, 'show_progress': 'hidden', 'trigger_mode': 'always_last'}
+        provider.input(show_provider, provider, [base_url, api_key, model], trigger_mode='always_last').then(**list_quietly)
+        settings_tab.select(**list_quietly)
         model.change(describe_model, [provider, model], model)
-        save_ai_button.click(save_ai_settings, [provider, base_url, api_key, model, system_prompt])
+        save_ai_button.click(save_ai_settings, [provider, base_url, api_key, model, system_prompt]).success(**list_quietly)
         ui.load(lambda: game.config.get('ai_settings.provider'), None, provider)
         ui.load(show_stories, None, saved_stories)
         ui.load(show_characters, [characters, play_as], [characters, play_as])
@@ -581,6 +588,6 @@ def build_ui(game: Game) -> gr.Blocks:
         ui.load(show_language, None, relabeled).then(show_provider, provider, [base_url, api_key, model])
         # Only the player's own pick, a change from code would switch it back and forth
         interface_language.input(switch_language, interface_language, relabeled).then(
-            show_provider, provider, [base_url, api_key, model]).then(show_story, saved_stories, story_outputs)
+            show_provider, provider, [base_url, api_key, model]).then(show_story, saved_stories, story_outputs).then(**list_quietly)
 
     return ui
