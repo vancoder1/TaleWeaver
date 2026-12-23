@@ -1,6 +1,5 @@
 import functools
 import html
-import inspect
 import os
 import re
 import threading
@@ -15,10 +14,22 @@ from taleweaver.game import OLLAMA, REPLY_OPTIONS, Game, GameError
 from loguru import logger
 
 NOTE_FACTS = r"(text, shown) => shown.split('\n')[0] + '\n' + text"
-# An edit box stays open when the story under it changes, so what the line said at first goes with the edit
-NOTE_EDIT = """() => document.addEventListener('focusin', ({target}) => {
-    if (target.matches('#story textarea') && target.opened === undefined) window.openedLine = target.opened = target.value
-})"""
+# An edit box stays open when the story changes, so send what the line first said
+NOTE_EDIT = """() => {
+    document.addEventListener('focusin', ({target}) => {
+        if (!target.matches('#story textarea') || target.noted) return
+        target.noted = true
+        // A box can go away and come back with what was typed in it
+        if (target.value !== window.typedLine) window.openedLine = target.value
+    })
+    document.addEventListener('input', ({target}) => {
+        if (target.matches('#story textarea')) window.typedLine = target.value
+    })
+}"""
+SEND_OPENED = """() => {
+    window.typedLine = undefined
+    return window.openedLine ?? ''
+}"""
 CSS_PATH = os.path.join(os.path.dirname(__file__), 'ui.css')
 THEME = gr.themes.Base(
     primary_hue=gr.themes.colors.stone,
@@ -108,11 +119,6 @@ _bold_cached = functools.lru_cache(maxsize=4096)(_bold)
 
 def _unbold_dialogue(text: str) -> str:
     return re.sub(f'<strong>({DIALOGUE})</strong>', r'\1', text)
-
-
-def _plain_lines(text: str) -> List[str]:
-    # Gradio shows it through cleandoc
-    return inspect.cleandoc(text).splitlines()
 
 
 def _memory_texts(game: Game) -> Tuple[str, str, str]:
@@ -258,7 +264,7 @@ class Page:
 
     def _check_page(self, request: gr.Request) -> None:
         # Another browser tab can have moved the story on or opened a different one
-        if self.marks.get(request.session_hash) != _chat_mark(self.game):
+        if not self.game.story or self.marks.get(request.session_hash) != _chat_mark(self.game):
             raise GameError(self.game.text('error_old_page' if self.game.story else 'error_no_story'))
 
     def _show_chat(self, request: gr.Request) -> gr.Chatbot:
@@ -336,14 +342,15 @@ class Page:
         return self._show_chat(request), undone if undone and not draft.strip() else gr.skip()
 
     def edit(self, opened: str, data: gr.EditData, request: gr.Request) -> Any:
+        if data.value == data.previous_value:
+            return gr.skip()
         text = _unbold_dialogue(data.value)
         try:
             self._check_page(request)
-            line = [_plain_lines(message['content']) for message in _with_setting(self.game, self.game.story.chat)[data.index:data.index + 1]]
-            if line == [_plain_lines(data.value)]:
-                return gr.skip()
-            if line != [_plain_lines(opened)]:
-                raise GameError(self.game.text('error_old_page'))
+            messages = _with_setting(self.game, self.game.story.chat)[data.index:data.index + 1]
+            # Only the words, Gradio changes the spaces around the lines
+            if [message['content'].split() for message in messages] != [opened.split()]:
+                raise GameError(self.game.text('error_old_line'))
             if data.index == 0:
                 self.game.edit_setting(text)
             else:
@@ -477,7 +484,7 @@ class Page:
         start_event.then(**self.update_below_story)
         opened_line = gr.Textbox(value='', visible=False)
         self.chat.edit(
-            self.edit, opened_line, self.chat, js="() => window.openedLine ?? ''", concurrency_id='story').then(**catch_up)
+            self.edit, opened_line, self.chat, js=SEND_OPENED, concurrency_id='story').then(**catch_up)
         # Saved on leaving the box, so a click on Act can't lose it
         self.story_tab.select(**catch_up)
         self.story_facts.blur(

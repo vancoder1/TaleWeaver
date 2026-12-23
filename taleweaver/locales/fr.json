@@ -132,6 +132,7 @@
     "error_import_lore": "Aucune note du monde dans ce fichier. Sont acceptés : World Info de SillyTavern, lorebooks NovelAI, Story Cards d'AI Dungeon et cartes de personnage avec lorebook.",
     "error_import_character": "Ce fichier n'est pas une carte de personnage. Les cartes PNG, JSON et CHARX sont acceptées.",
     "error_no_story": "Commencez ou chargez d'abord une histoire.",
+    "error_old_line": "La ligne que vous modifiiez n'est plus ici, rien n'a donc été modifié.",
     "error_old_page": "Cette page n'était plus à jour, peut-être à cause d'un autre onglet du navigateur. Rien n'a été modifié, et elle affiche maintenant l'histoire actuelle.",
     "error_memory_changed": "L'histoire a avancé depuis l'ouverture de cet onglet, rien n'a donc été modifié. Copiez votre texte, ouvrez un autre onglet puis revenez pour voir la nouvelle mémoire.",
     "error_too_far_back": "« Réessayer » et « Annuler » ne remontent pas plus loin : la partie plus ancienne est déjà dans la mémoire du maître du jeu.",
