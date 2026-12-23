@@ -195,7 +195,7 @@ class Game:
         if provider != OLLAMA:
             return {}
         options = self._provider_setting(provider, 'options')
-        return {key: options[key] for key in REPLY_OPTIONS}
+        return {key: options[key] for key in REPLY_OPTIONS if key in options}
 
     def has_key(self, provider: str) -> bool:
         api_key = self._provider_setting(provider, 'api_key')
@@ -617,8 +617,7 @@ class Game:
         except (openai.APIError, ValueError) as e:
             # ValueError when a line of the reply comes garbled and isn't JSON
             logger.error(f"Failed to get a reply from the AI: {e}")
-            refused = isinstance(e, (openai.BadRequestError, openai.UnprocessableEntityError)) and storyteller.reply_options
-            raise GameError(self.text('error_options_refused' if refused else 'error_ai_generation'))
+            raise GameError(self.text(_error_key(str(e).lower())))
         except requests.RequestException as e:
             logger.error(f"Failed to get a reply from Ollama: {e}")
             raise GameError(self.text('error_ollama'))
@@ -836,6 +835,15 @@ class Game:
 
     def _provider_setting(self, provider: str, key: str) -> Any:
         return self.config.get(f'ai_settings.providers.{provider}.{key}')
+
+
+def _error_key(problem: str) -> str:
+    # Google answers a wrong key like any other bad request
+    if 'api key not valid' in problem:
+        return 'error_api_key'
+    if 'penalty' in problem or 'temperature' in problem:
+        return 'error_options_refused'
+    return 'error_ai_generation'
 
 
 def _remove_old_exports() -> None:

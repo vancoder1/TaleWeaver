@@ -46,6 +46,8 @@ DIALOGUE = r'"[^"\n]+"|“[^”\n]+”|„[^“\n]+“|«[^»\n]+»|「[^」\n]+
 
 class LoadStopped(Exception):
     pass
+# Gradio turns an empty number box into 0 when it has no placeholder either
+NO_DEFAULT = ' '
 
 
 def _error_text(game: Game, e: Exception) -> str:
@@ -257,8 +259,8 @@ def build_ui(game: Game) -> gr.Blocks:
                 # Any other model can be typed in too, so the choices are the names themselves
                 model = say(gr.Dropdown(choices=[], allow_custom_value=True), label='model')
                 with gr.Row():
-                    temperature = say(gr.Number(step=0.1), label='temperature', info='temperature_info')
-                    presence_penalty = say(gr.Number(step=0.1), label='repetition', info='repetition_info')
+                    temperature = say(gr.Number(step=0.1, placeholder=NO_DEFAULT), label='temperature', info='temperature_info')
+                    presence_penalty = say(gr.Number(step=0.1, placeholder=NO_DEFAULT), label='repetition', info='repetition_info')
                 system_prompt = say(gr.Textbox(lines=8, value=lambda: game.config.get('ai_settings.system_prompt')), label='system_prompt')
                 save_ai_button = say(gr.Button(variant='primary'), value='save_ai')
 
@@ -503,7 +505,7 @@ def build_ui(game: Game) -> gr.Blocks:
             address, _, model_name = game.provider_settings(name)
             return (address, gr.Textbox(value='', placeholder=_key_placeholder(game, name)),
                     gr.Dropdown(choices=game.models(name), value=model_name, info=game.model_description(name, model_name)),
-                    *[gr.Number(value=game.reply_options(name).get(key), placeholder=str(game.reply_defaults(name).get(key, '')))
+                    *[gr.Number(value=game.reply_options(name).get(key), placeholder=str(game.reply_defaults(name).get(key, NO_DEFAULT)))
                       for key in REPLY_OPTIONS])
 
         def list_models(name: str) -> Any:
