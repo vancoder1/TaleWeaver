@@ -1,6 +1,7 @@
 import functools
 import os
 import re
+import threading
 import time
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
@@ -79,8 +80,8 @@ def _story_title(game: Game) -> str:
 
 def _story_chat(game: Game) -> gr.Chatbot:
     if not game.story:
-        return gr.Chatbot(value=[], type='messages', placeholder=game.text('empty_story'))
-    return gr.Chatbot(value=_with_setting(game, game.story.chat), type='messages')
+        return gr.Chatbot(value=[], type='messages', placeholder=game.text('empty_story'), feedback_options=[game.text('branch')])
+    return gr.Chatbot(value=_with_setting(game, game.story.chat), type='messages', feedback_options=[game.text('branch')])
 
 
 def _with_setting(game: Game, chat: List[Any]) -> List[Any]:
@@ -150,6 +151,8 @@ def build_ui(game: Game) -> gr.Blocks:
     stopped = set()
     # And the ones where it was clicked while an imported story was read
     stopped_reading = set()
+    # What Stop sets while a new story is made from an old line, each click gets its own
+    branches: Dict[str, threading.Event] = {}
 
     def say(component: Any, **keys: str) -> Any:
         # Kept, so switching the language can put the same words in another one
@@ -189,7 +192,7 @@ def build_ui(game: Game) -> gr.Blocks:
                     ), placeholder='action_placeholder')
                     act_button = say(gr.Button(variant='primary', scale=0, min_width=130), value='act')
                     # In Act's place, so a click that comes as the reply ends doesn't hit Continue
-                    stop_button = say(gr.Button(scale=0, min_width=130, visible=False), value='stop')
+                    stop_button = say(gr.Button(scale=0, min_width=130, visible=False, elem_id='stop'), value='stop')
                     continue_button = say(gr.Button(scale=0, min_width=130), value='continue')
                 say(gr.Markdown(elem_id='hint'), value='action_hint')
 
@@ -455,6 +458,24 @@ def build_ui(game: Game) -> gr.Blocks:
             return _with_setting(game, game.story.chat), undone if undone and not draft.strip() else gr.skip()
 
         @show_errors
+        def branch(index: int, request: gr.Request, progress: gr.Progress = gr.Progress()) -> Any:
+            stop_reading_again = branches.get(request.session_hash)
+            if not stop_reading_again:
+                return gr.skip(), gr.skip()
+            old_name = game.story.name if game.story else ''
+            track = functools.partial(progress.tqdm, desc=game.text('reading'), unit='')
+            try:
+                whole = game.branch(index, track, stop_reading_again.is_set)
+            finally:
+                if branches.get(request.session_hash) is stop_reading_again:
+                    del branches[request.session_hash]
+            if whole:
+                gr.Info(game.text('branched', name=game.story.name, old=old_name))
+            elif whole is False:
+                gr.Warning(game.text('branched_partly', name=game.story.name))
+            return _story_chat(game), _story_title(game)
+
+        @show_errors
         def edit(data: gr.EditData) -> Any:
             if data.index == 0:
                 game.edit_setting(data.value)
@@ -472,9 +493,22 @@ def build_ui(game: Game) -> gr.Blocks:
         def idle() -> Any:
             return gr.Button(visible=True), gr.Button(interactive=True), gr.Button(visible=False), gr.Textbox(interactive=True), *show_versions()
 
-        def stop() -> Any:
+        def pick_line(data: gr.LikeData, request: gr.Request) -> Any:
+            # Gradio sends the click twice
+            branches.setdefault(request.session_hash, threading.Event())
+            # The page has the setting as its first line
+            return data.index - 1, *busy(), gr.Tab(interactive=False), gr.Button(interactive=False), gr.Button(interactive=False)
+
+        def branched() -> Any:
+            return *idle(), gr.Tab(interactive=True), gr.Button(interactive=True), gr.Button(interactive=True)
+
+        def stop(request: gr.Request) -> Any:
+            reading_again = branches.pop(request.session_hash, None)
+            if reading_again:
+                reading_again.set()
+                return _story_chat(game), *branched()
             # The half-written reply was never saved, so the screen goes back to the save
-            return (_story_chat(game), *idle())
+            return _story_chat(game), *idle(), gr.skip(), gr.skip(), gr.skip()
 
         @show_errors
         def show_characters(shown: Optional[str], playing: Optional[str]) -> Any:
@@ -557,9 +591,17 @@ def build_ui(game: Game) -> gr.Blocks:
             play(continue_button.click, continue_story, None),
             play(chat.retry, retry, None),
         ]
+        picked_line = gr.State()
+        # The memory on the screen is the old story's, saving it now would land in the new one
+        branch_controls = [*controls, memory_tab, start_button, load_button]
+        # Gradio calls it a like, the button says what it does
+        branch_event = chat.like(pick_line, None, [picked_line, *branch_controls], queue=False).then(
+            branch, picked_line, [chat, story_title], concurrency_id='story')
+        branch_event.then(branched, None, branch_controls, queue=False)
         # Once more behind the reply, its last words can still arrive after Stop
-        stop_button.click(stop, None, [chat, *controls], cancels=playing, queue=False).then(
-            lambda: (_story_chat(game), *show_versions()), None, [chat, *version_controls], concurrency_id='story', show_progress='hidden')
+        stop_button.click(stop, None, [chat, *branch_controls], cancels=[*playing, branch_event], queue=False).then(
+            lambda: (_story_chat(game), *show_versions(), _story_title(game)), None, [chat, *version_controls, story_title],
+            concurrency_id='story', show_progress='hidden')
         # A turn does it in idle()
         update_versions = {'fn': show_versions, 'outputs': version_controls, 'queue': False}
         chat.undo(undo, action, [chat, action], concurrency_id='story').then(**update_versions)

@@ -255,6 +255,48 @@ class Game:
         logger.info(f"Copied story {name} to {story.name}")
         return story.name
 
+    def branch(self, index: int, track: Callable = iter, stopped: Callable[[], bool] = lambda: False) -> Optional[bool]:
+        story = self._current_story()
+        # The story already goes on from its last line
+        if index >= len(story.chat) - 1:
+            return None
+        new_story = replace(story, chat=story.chat[:index + 1], versions=[], version=0)
+        message_index = self._message_index(index)
+        whole = True
+        if message_index is not None:
+            # The memory is from before this line, so it still fits
+            new_story.messages = story.messages[:message_index + 1]
+        else:
+            whole = self._read_again(new_story, track, stopped)
+        # Another tab can have moved on to another story while this one was read
+        if stopped() or self.story is not story:
+            return None
+        # The backstory can be saved meanwhile, and Duplicate can take a name
+        new_story.character = story.character
+        new_story.name = free_name(self._stories_dir(), story.name)
+        new_story.save(self._stories_dir())
+        self.story = new_story
+        logger.info(f"Started {new_story.name} from line {index} of {story.name}")
+        return whole
+
+    def _read_again(self, story: Story, track: Callable, stopped: Callable[[], bool]) -> bool:
+        # The memory knows what comes later, so it's made again from the chat
+        story.facts = []
+        story.chapters = []
+        recent = self.config.get('ai_settings.recent_messages')
+        # Each can take minutes when the model translates
+        lines = [line if stopped() else self._with_english(line, story) for line in story.chat[-recent:]]
+        messages = self._messages_from_chat(story.chat[:-recent] + lines)
+        story.messages = self._recent_messages(messages)
+        return self._remember(story, _older_part(messages, len(story.messages)), track, stopped)
+
+    def _with_english(self, line: Dict[str, Any], story: Story) -> Dict[str, Any]:
+        # The player's own lines only have a translation while the game master still sees them
+        original = line.get('original') or {'language': story.language, 'content': line['content']}
+        if story.language == 'en' or original['language'] == 'en':
+            return line
+        return {**line, 'content': self._translate(original['content'], original['language'], 'en')}
+
     def import_story(self, path: str, track: Callable = iter, stopped: Callable[[], bool] = lambda: False) -> Tuple[str, bool]:
         player = self.selected_character() or self.config.get('character.name')
         try:
@@ -734,7 +776,9 @@ class Game:
         # From the end, the chat has no line for Continue's request
         for index in range(len(story.chat) - 1, chat_index, -1):
             continued = story.chat[index]['role'] == 'assistant' and (index == 0 or story.chat[index - 1]['role'] != 'user')
-            message_index -= 2 if continued else 1
+            # v1.0.0 asked to go on after an unanswered line too
+            asked = message_index > 0 and story.messages[message_index - 1]['content'] == CONTINUE_PROMPT
+            message_index -= 2 if continued or asked else 1
         return message_index if message_index >= 0 else None
 
     def _translate(self, text: str, source: str, target: str) -> str:
