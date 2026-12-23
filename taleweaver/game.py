@@ -596,13 +596,14 @@ class Game:
 
     def facts_hero_first(self) -> List[str]:
         # Sorted, not filtered, a hero named in another alphabet may not be in any of them
-        return sorted(self._current_story().facts, key=self._is_about_hero, reverse=True)
+        return sorted(_clean_facts(self._current_story().facts), key=self._is_about_hero, reverse=True)
 
     def change_facts(self, before: List[str], after: List[str]) -> None:
         story = self._current_story()
-        after = [fact.strip() for fact in after if fact.strip()]
+        before = _clean_facts(before)
+        after = _clean_facts(after)
         # Only the lines the player touched, the game master can add its own meanwhile
-        kept = [fact for fact in story.facts if fact not in before or fact in after]
+        kept = [fact for fact in _clean_facts(story.facts) if fact not in before or fact in after]
         added = [fact for fact in after if fact not in before and fact not in kept]
         # The oldest are dropped first when there are too many, so the hero's go last
         self._change(story, facts=sorted(kept + added, key=self._is_about_hero))
@@ -1057,6 +1058,12 @@ def _is_story(story: Story) -> bool:
 
 def _is_original(original: Any) -> bool:
     return isinstance(original, dict) and all(isinstance(original.get(key), str) for key in ('language', 'content'))
+
+
+def _clean_facts(facts: List[str]) -> List[str]:
+    # Each is a line in a text box, so no line breaks inside and none twice
+    lines = [' '.join(fact.split()) for fact in facts]
+    return list(dict.fromkeys(line for line in lines if line))
 
 
 def _words(text: str) -> List[str]:

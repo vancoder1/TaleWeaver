@@ -488,6 +488,12 @@ def build_ui(game: Game) -> gr.Blocks:
             shown = f"{game.story.name}\n{text}" if game.story else ''
             return gr.Accordion(visible=bool(game.story)), gr.Textbox(value=text, **props), shown
 
+        def show_other_facts(shown: str) -> Any:
+            # Renamed, or another story was loaded in another browser tab
+            if shown.partition('\n')[0] == (game.story.name if game.story else ''):
+                return gr.skip(), gr.skip(), gr.skip()
+            return show_facts()
+
         def show_below_story() -> Any:
             return *show_versions(), *show_facts()
 
@@ -556,8 +562,9 @@ def build_ui(game: Game) -> gr.Blocks:
             return (gr.Button(visible=False), gr.Button(interactive=False), gr.Button(visible=True), gr.Textbox(interactive=False),
                     gr.skip(), gr.Button(interactive=False), gr.skip(), gr.Button(interactive=False), gr.skip(), gr.Textbox(interactive=False), gr.skip())
 
-        def idle() -> Any:
-            return gr.Button(visible=True), gr.Button(interactive=True), gr.Button(visible=False), gr.Textbox(interactive=True), *show_versions(), *show_facts(interactive=True)
+        def idle(facts_ready: bool = True) -> Any:
+            return (gr.Button(visible=True), gr.Button(interactive=True), gr.Button(visible=False), gr.Textbox(interactive=True),
+                    *show_versions(), *show_facts(interactive=facts_ready))
 
         def pick_line(data: gr.LikeData, request: gr.Request) -> Any:
             # Gradio sends the click twice
@@ -574,7 +581,8 @@ def build_ui(game: Game) -> gr.Blocks:
                 reading_again.set()
                 return _story_chat(game), *branched()
             # The half-written reply was never saved, so the screen goes back to the save
-            return _story_chat(game), *idle(), gr.skip(), gr.skip(), gr.skip()
+            # The memory can still be on its way, the facts wait for it
+            return _story_chat(game), *idle(facts_ready=False), gr.skip(), gr.skip(), gr.skip()
 
         @show_errors
         def show_characters(shown: Optional[str], playing: Optional[str]) -> Any:
@@ -646,8 +654,7 @@ def build_ui(game: Game) -> gr.Blocks:
             gr.Info(game.text('ai_saved'))
 
         version_controls = [versions, earlier_button, version_count, later_button]
-        # Not a State, that's read when the save runs and not when the player leaves the box
-        # The story's name, then its facts
+        # The story's name, then its facts, a State would be read too late
         shown_facts = gr.Textbox(visible=False)
         facts_controls = [facts_panel, story_facts, shown_facts]
         below_story = [*version_controls, *facts_controls]
@@ -676,7 +683,7 @@ def build_ui(game: Game) -> gr.Blocks:
         branch_event.then(branched, None, branch_controls, queue=False)
         # Once more behind the reply, its last words can still arrive after Stop
         stop_button.click(stop, None, [chat, *branch_controls], cancels=[*playing, branch_event], queue=False).then(
-            lambda: (_story_chat(game), *show_versions(), _story_title(game)), None, [chat, *version_controls, story_title],
+            lambda: (_story_chat(game), *show_versions(), *show_facts(interactive=True), _story_title(game)), None, [chat, *below_story, story_title],
             concurrency_id='story', show_progress='hidden')
         # A turn does it in idle()
         update_versions = {'fn': show_versions, 'outputs': version_controls, 'queue': False}
@@ -685,6 +692,7 @@ def build_ui(game: Game) -> gr.Blocks:
         start_event.then(**update_below_story)
         chat.edit(edit, None, chat, concurrency_id='story')
         # Saved on leaving the box, so a click on Act can't lose it
+        story_tab.select(show_other_facts, shown_facts, facts_controls, queue=False)
         story_facts.blur(save_facts, [story_facts, shown_facts], shown_facts, concurrency_id='story', trigger_mode='multiple', show_progress='hidden')
         # Already in the browser, a second change can come before the first is saved
         story_facts.blur(None, [story_facts, shown_facts], shown_facts, js=NOTE_FACTS, trigger_mode='multiple')
