@@ -289,3 +289,10 @@ input:focus {
     font-style: italic;
     color: var(--body-text-color-subdued);
 }
+
+/* The text of an edit that wasn't saved can be long and has to stay copyable */
+.toast-text {
+    max-height: 50vh;
+    overflow-y: auto;
+    white-space: pre-wrap;
+}
