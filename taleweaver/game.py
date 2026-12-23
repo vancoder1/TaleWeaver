@@ -490,7 +490,7 @@ class Game:
         storyteller = self.storyteller
         for reply in self._tell(storyteller, messages, chat):
             # Other languages wait for the translation, but still yield so Stop can cut in
-            yield chat + [{'role': 'assistant', 'content': reply}] if story.language == 'en' else chat
+            yield chat + [{'role': 'assistant', 'content': reply}] if reply and story.language == 'en' else chat
         if storyteller.cut_off:
             reply = _trim_unfinished(reply)
         line = self._reply_line(reply, story.language)
