@@ -277,7 +277,8 @@ def build_ui(game: Game) -> gr.Blocks:
             if game.config.broken_path:
                 gr.Warning(game.text('settings_broken', path=game.config.broken_path))
             if game.bad_address:
-                gr.Warning(f"{game.bad_address}: {game.text('error_address')}")
+                key = 'address_broken_ollama' if game.bad_address == OLLAMA else 'address_broken'
+                gr.Warning(game.text(key, provider=game.bad_address, address=game.storyteller.base_url))
             return relabel()
 
         @show_errors
@@ -296,16 +297,19 @@ def build_ui(game: Game) -> gr.Blocks:
         def pick_story(name: str) -> Any:
             return gr.Dropdown(choices=game.list_stories(), value=name)
 
-        def loading(request: gr.Request) -> Any:
+        def loading(name: str, story_language: str, request: gr.Request) -> Any:
             stopped.discard(request.session_hash)
-            return gr.Button(visible=False), gr.Button(visible=True, interactive=True)
+            return (name, story_language, gr.Button(visible=False), gr.Button(visible=True, interactive=True),
+                    gr.Button(interactive=False), gr.Tab(interactive=False))
 
-        def lock_story() -> Any:
+        def close_story(request: gr.Request) -> Any:
+            if request.session_hash in stopped:
+                return gr.skip(), gr.skip()
             # A turn sent while the story loads would land in the loaded one
-            return gr.Tab(interactive=False), gr.Tab(interactive=False)
+            return gr.Tabs(selected='library'), gr.Tab(interactive=False)
 
         def loaded() -> Any:
-            return gr.Button(visible=True), gr.Button(visible=False), gr.Tab(interactive=True), gr.Tab(interactive=True)
+            return gr.Button(visible=True), gr.Button(visible=False), gr.Button(interactive=True), gr.Tab(interactive=True), gr.Tab(interactive=True)
 
         def stop_load(request: gr.Request) -> Any:
             stopped.add(request.session_hash)
@@ -322,6 +326,8 @@ def build_ui(game: Game) -> gr.Blocks:
                         raise LoadStopped
 
             try:
+                if request.session_hash in stopped:
+                    raise LoadStopped
                 game.load(name, story_language, track)
             except LoadStopped:
                 gr.Info(game.text('loading_stopped'))
@@ -508,7 +514,7 @@ def build_ui(game: Game) -> gr.Blocks:
         story_outputs = [language, story_info, new_name, download_save, download_text, delete_button, confirm_delete_button]
         saved_stories.change(show_story, saved_stories, story_outputs)
         # The downloads are copies made when the story was picked, so make them again after playing
-        library_tab.select(show_story, saved_stories, story_outputs)
+        library_tab.select(lambda name: show_story(name)[1:], saved_stories, story_outputs[1:])
         delete_button.click(ask_to_delete, None, [delete_button, confirm_delete_button], queue=False)
         confirm_delete_button.click(delete_story, saved_stories, [saved_stories, chat, story_title], concurrency_id='story')
         rename_button.click(rename_story, [saved_stories, new_name], [saved_stories, story_title], concurrency_id='story')
@@ -516,13 +522,15 @@ def build_ui(game: Game) -> gr.Blocks:
         duplicate_button.click(duplicate_story, saved_stories, saved_stories)
         import_button.upload(import_story, import_button, saved_stories)
         # A long story takes a while to translate, the progress shows over the saved story
-        load_controls = [load_button, stop_load_button, story_tab, memory_tab]
-        load_button.click(loading, None, [load_button, stop_load_button], queue=False).then(
-            # Waits for a running reply, until then it can still be read and stopped
-            lock_story, None, [story_tab, memory_tab], concurrency_id='story'
+        load_controls = [load_button, stop_load_button, start_button, memory_tab]
+        # Kept at the click, the player can pick another story while this one waits for a reply
+        picked = [gr.State(), gr.State()]
+        load_button.click(loading, [saved_stories, language], [*picked, *load_controls], queue=False).then(
+            # In the queue ahead of the load, so the Story tab stays open until a running reply is done
+            close_story, None, [tabs, story_tab], concurrency_id='story'
         ).then(
-            load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story', show_progress_on=saved_stories
-        ).then(loaded, None, load_controls, queue=False)
+            load, picked, [chat, story_title, tabs], concurrency_id='story', show_progress_on=saved_stories
+        ).then(loaded, None, [*load_controls, story_tab], queue=False)
         stop_load_button.click(stop_load, None, stop_load_button, queue=False)
         # The memory changes as the story is played, so it's read each time the tab opens
         memory_tab.select(show_memory, None, [note, facts, chapters, lore])

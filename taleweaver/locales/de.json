@@ -101,6 +101,8 @@
     "error_api_key": "Der API-Schlüssel wurde nicht akzeptiert. Trag deinen in den Einstellungen ein.",
     "error_ai_settings": "Wähle zuerst einen Anbieter, eine Serveradresse und ein Modell.",
     "error_address": "Diese Serveradresse sieht nicht richtig aus. Sie beginnt mit http:// oder https://, und für den Teil YOUR_ brauchst du deinen eigenen Wert.",
+    "address_broken": "Die gespeicherte Serveradresse für {provider} sieht nicht richtig aus, deshalb läuft das Spiel vorerst mit Ollama. Korrigiere die Adresse unter Einstellungen.",
+    "address_broken_ollama": "Die gespeicherte Serveradresse für Ollama sieht nicht richtig aus, deshalb nutzt das Spiel vorerst {address}. Korrigiere sie unter Einstellungen.",
     "error_ai_generation": "Der Spielleiter konnte nicht antworten. Versuch es bitte noch einmal.",
     "error_story_name": "Der Name der Geschichte darf bis zu 50 Buchstaben, Zahlen, Leerzeichen und Bindestriche enthalten.",
     "error_story_exists": "Es gibt schon eine Geschichte mit diesem Namen. Lade sie oder wähle einen anderen Namen.",

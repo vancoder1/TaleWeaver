@@ -101,6 +101,8 @@
     "error_api_key": "A chave de API não foi aceita. Coloque a sua em Ajustes.",
     "error_ai_settings": "Primeiro escolha um provedor, um endereço do servidor e um modelo.",
     "error_address": "Esse endereço do servidor não parece certo. Ele começa com http:// ou https://, e a parte YOUR_ precisa do seu próprio valor.",
+    "address_broken": "O endereço do servidor salvo para {provider} não parece certo, então por enquanto o jogo usa o Ollama. Corrija o endereço em Ajustes.",
+    "address_broken_ollama": "O endereço do servidor salvo para o Ollama não parece certo, então por enquanto o jogo usa {address}. Corrija em Ajustes.",
     "error_ai_generation": "O narrador não conseguiu responder. Tente de novo.",
     "error_story_name": "Use até 50 letras, números, espaços e hifens no nome da história.",
     "error_story_exists": "Já existe uma história com esse nome. Carregue-a ou escolha outro nome.",

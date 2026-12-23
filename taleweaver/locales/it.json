@@ -101,6 +101,8 @@
     "error_api_key": "La chiave API non è stata accettata. Inserisci la tua nelle Opzioni.",
     "error_ai_settings": "Scegli prima un provider, un indirizzo del server e un modello.",
     "error_address": "Questo indirizzo del server non sembra corretto. Inizia con http:// o https://, e al posto della parte YOUR_ serve il tuo valore.",
+    "address_broken": "L'indirizzo del server salvato per {provider} non sembra corretto, quindi per ora il gioco usa Ollama. Correggilo in Opzioni.",
+    "address_broken_ollama": "L'indirizzo del server salvato per Ollama non sembra corretto, quindi per ora il gioco usa {address}. Correggilo in Opzioni.",
     "error_ai_generation": "Il master non è riuscito a rispondere. Riprova.",
     "error_story_name": "Per il nome della storia usa fino a 50 tra lettere, numeri, spazi e trattini.",
     "error_story_exists": "Esiste già una storia con questo nome. Caricala o scegli un altro nome.",

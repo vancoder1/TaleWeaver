@@ -96,26 +96,29 @@ class Game:
         if self.config.get('ai_settings.provider') not in self.providers():
             logger.error(f"Failed to find provider {self.config.get('ai_settings.provider')}, using the default")
             self.config.settings['ai_settings'].pop('provider')
-        self.bad_address = self._find_bad_address(self.config.get('ai_settings.provider'))
+        provider = self.config.get('ai_settings.provider')
+        self.bad_address = None if self._has_address(provider) else provider
         if self.bad_address:
             # Not the provider's own server instead, the key can be for another one
-            logger.error(f"Failed to use the server address of {self.bad_address}, using the default provider")
-            self.config.settings['ai_settings'].pop('provider')
-        provider = self.config.get('ai_settings.provider')
+            logger.error(f"Failed to use the server address of {provider}, using Ollama")
+            provider = OLLAMA
         base_url, api_key, model = self.provider_settings(provider)
         if provider == OLLAMA:
+            if not self._has_address(OLLAMA):
+                base_url = self._default_address(OLLAMA)
             options = self._provider_setting(provider, 'options')
             return OllamaStoryteller(base_url, model, options, self._provider_setting(provider, 'reply_tokens'))
         # Each model family turns its thinking off its own way, a model typed in Settings gets nothing
         extra_body = self._provider_setting(provider, 'extra_body').get(model, {})
         return Storyteller(base_url, api_key, model, extra_body)
 
-    def _find_bad_address(self, provider: str) -> Optional[str]:
+    def _has_address(self, provider: str) -> bool:
         base_url = self._provider_setting(provider, 'base_url')
-        # Ollama only fails when it's asked, a typo in another one's port stops the game from starting
-        if provider == OLLAMA or _is_address(base_url) or base_url == self.config.defaults['ai_settings']['providers'][provider]['base_url']:
-            return None
-        return provider
+        # Cloudflare's default still has a part to fill in, that's no typo
+        return _is_address(base_url) or base_url == self._default_address(provider)
+
+    def _default_address(self, provider: str) -> str:
+        return self.config.defaults['ai_settings']['providers'][provider]['base_url']
 
     def text(self, key: str, **values: object) -> str:
         return self.texts.get(self.interface_language(), key, **values)
