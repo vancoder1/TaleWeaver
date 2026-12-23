@@ -32,6 +32,10 @@
     "lore_hint": "Una nota solo se envía al narrador cuando una de sus palabras, separadas por comas, aparece en los últimos turnos. Una nota sin palabras se envía siempre.",
     "save_memory": "Guardar memoria",
     "import_lore": "Importar notas del mundo",
+    "recent_turns": "Últimos turnos",
+    "context_size": "El próximo turno envía al narrador unos {size} tokens.",
+    "context_of_limit": "El próximo turno envía al narrador unos {size} de los {limit} tokens que puede leer.",
+    "context_full": "Es demasiado y una parte se recortará. Acorta la ambientación, el trasfondo, la nota o las notas del mundo.",
     "memory_saved": "Memoria guardada.",
     "lore_added": "Se añadieron {count} notas del mundo.",
 

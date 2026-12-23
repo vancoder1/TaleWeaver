@@ -32,6 +32,10 @@
     "lore_hint": "Eine Notiz geht nur dann an den Spielleiter, wenn eines ihrer Wörter (durch Kommas getrennt) in den letzten Zügen vorkommt. Eine Notiz ohne Wörter wird immer geschickt.",
     "save_memory": "Gedächtnis speichern",
     "import_lore": "Weltnotizen importieren",
+    "recent_turns": "Letzte Züge",
+    "context_size": "Der nächste Zug schickt dem Spielleiter etwa {size} Tokens.",
+    "context_of_limit": "Der nächste Zug schickt dem Spielleiter etwa {size} von {limit} Tokens, die er lesen kann.",
+    "context_full": "Das ist zu viel, ein Teil wird abgeschnitten. Kürze den Schauplatz, den Hintergrund, die Notiz oder die Weltnotizen.",
     "memory_saved": "Gedächtnis gespeichert.",
     "lore_added": "{count} Weltnotizen hinzugefügt.",
 
