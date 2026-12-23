@@ -96,6 +96,8 @@
     "character_saved": "{name} を保存しました。",
 
     "interface_language": "表示言語",
+    "roll_dice": "危険な行動でサイコロを振る",
+    "roll_dice_info": "危険なことや難しいことがうまくいくかは、サイコロで決まります。何が危険かはゲームマスターが判断します。",
     "provider": "プロバイダー",
     "server_address": "サーバーのアドレス",
     "api_key": "API キー",

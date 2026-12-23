@@ -2,6 +2,7 @@ import glob
 import inspect
 import json
 import os
+import random
 import re
 import shutil
 import tempfile
@@ -28,6 +29,8 @@ from loguru import logger
 START_PROMPT = 'Begin the story: tell the main character, as "you", where they are and what is going on around them.'
 CONTINUE_PROMPT = 'Continue the story with what the world and the other characters do next.'
 QUESTION_PREFIX = 'ai,'
+# What a d20 means for the action, by the highest roll that still gets it
+ROLLS = {1: 'fails badly and makes things worse', 7: 'fails', 12: 'only works in part or at a cost', 19: 'works', 20: 'works better than hoped'}
 OLLAMA = 'Ollama'
 # deep-translator has no timeout of its own and can hang on a bad connection
 TRANSLATION_TIMEOUT = 20
@@ -147,6 +150,9 @@ class Game:
     def set_interface_language(self, code: str) -> None:
         if code in self.config.get('game_options.languages').values() and code != self.config.get('game_options.interface_language'):
             self.config.set('game_options.interface_language', code)
+
+    def set_roll_dice(self, roll: bool) -> None:
+        self.config.set('game_options.roll_dice', roll)
 
     def use_browser_language(self, accept_language: str) -> None:
         # Only on the first visit, after that it's the player's pick
@@ -811,8 +817,17 @@ class Game:
         reminder = self.config.get('ai_settings.turn_reminder').replace('{name}', story.character['name'])
         if story.note:
             reminder = f"[{story.note}]\n{reminder}"
+        if self.config.get('game_options.roll_dice') and request not in (START_PROMPT, CONTINUE_PROMPT):
+            reminder = f"{self._roll()}\n{reminder}"
         # Only sent, never saved, or the memory would fold it into the story
         return messages[:-1] + [{'role': 'user', 'content': f"{request}\n{reminder}"}]
+
+    def _roll(self) -> str:
+        roll = random.randint(1, 20)
+        result = next(result for highest, result in ROLLS.items() if roll <= highest)
+        logger.info(f"Rolled {roll}, a risky action {result}")
+        name = self._current_story().character['name']
+        return self.config.get('ai_settings.dice_prompt').replace('{result}', result).replace('{name}', name)
 
     def _message_index(self, chat_index: int) -> Optional[int]:
         story = self._current_story()

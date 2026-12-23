@@ -301,6 +301,7 @@ def build_ui(game: Game) -> gr.Blocks:
             with say(gr.Tab('', id='settings'), label='tab_settings') as settings_tab:
                 interface_language = say(gr.Dropdown(choices=list(languages), value=game.language_name(game.interface_language())),
                                          label='interface_language')
+                roll_dice = say(gr.Checkbox(value=lambda: game.config.get('game_options.roll_dice')), label='roll_dice', info='roll_dice_info')
                 provider = say(gr.Dropdown(choices=game.providers(), value=None), label='provider')
                 base_url = say(gr.Textbox(), label='server_address')
                 api_key = say(gr.Textbox(type='password'), label='api_key')
@@ -764,6 +765,7 @@ def build_ui(game: Game) -> gr.Blocks:
         ui.load(show_language, None, relabeled).then(show_provider, provider, provider_boxes)
         ui.load(**update_below_story)
         # Only the player's own pick, a change from code would switch it back and forth
+        roll_dice.input(show_errors(game.set_roll_dice), roll_dice, None)
         interface_language.input(switch_language, interface_language, relabeled).then(
             show_provider, provider, provider_boxes).then(show_story, saved_stories, story_outputs).then(**list_quietly)
 

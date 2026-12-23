@@ -96,6 +96,8 @@
     "character_saved": "Enregistré : {name}.",
 
     "interface_language": "Langue de l'interface",
+    "roll_dice": "Lancer les dés pour les actions risquées",
+    "roll_dice_info": "Un jet décide si une action risquée ou difficile réussit. Le maître du jeu décide de ce qui est risqué.",
     "provider": "Fournisseur",
     "server_address": "Adresse du serveur",
     "api_key": "Clé API",

@@ -96,6 +96,8 @@
     "character_saved": "Se guardó a {name}.",
 
     "interface_language": "Idioma de la interfaz",
+    "roll_dice": "Tirar dados en las acciones arriesgadas",
+    "roll_dice_info": "Una tirada decide si algo arriesgado o difícil sale bien. El narrador decide qué es arriesgado.",
     "provider": "Proveedor",
     "server_address": "Dirección del servidor",
     "api_key": "Clave de API",

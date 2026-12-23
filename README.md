@@ -11,6 +11,7 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 - **Bring Your Stories**: Import character cards (the PNG pictures with a character inside), SillyTavern chats, KoboldAI saves, NovelAI scenarios and lorebooks, and AI Dungeon story cards.
 - **Second Chances**: Retry a reply and go back and forth between the versions, undo a turn, edit any line, or start a new story from any reply.
 - **Customizable Worlds**: Set the stage for your adventures with customizable world settings and parameters.
+- **Dice**: Turn on dice in **Settings** and a roll decides if something risky works, instead of the game master.
 - **Saved Stories**: Every story is saved as you play and can be picked up later.
 
 ## 🖥️ System Requirements
