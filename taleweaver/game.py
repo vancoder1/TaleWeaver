@@ -52,10 +52,15 @@ NO_SPACE_LANGUAGES = ('zh-CN', 'ja')
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
 # A whole imported book in one message would go to the game master every turn
 MAX_IMPORTED_MESSAGE = 4000
-# What the AI reads of an imported chat in one request, up to 6000 tokens in Russian
+# What the AI reads of an imported chat at once, up to 6000 tokens in Russian
 MAX_PIECE_CHARS = 12000
-# A few minutes of reading, of a longer chat it's the later part
+# A few minutes of reading, only the later part of a longer chat
 MAX_IMPORT_PIECES = 20
+# A piece of a chat is much more than the few turns a fold gets while playing
+IMPORT_FACT_CHANGES = 10
+# Seconds, a free key's limit is often per minute
+LIMIT_WAIT = 20
+LIMIT_TRIES = 4
 EXPORT_PREFIX = 'taleweaver_exports_'
 # Old enough that no open TaleWeaver still uses it
 OLD_EXPORT_SECONDS = 7 * 24 * 3600
@@ -237,7 +242,9 @@ class Game:
                 story.chat.pop()
             messages = self._messages_from_chat(story.chat)
             story.messages = self._recent_messages(messages)
-            whole = self._remember(story, messages[:len(messages) - len(story.messages)], track)
+            # An undone save has no messages left, but still its memory
+            if not story.facts and not story.chapters:
+                whole = self._remember(story, _older_part(messages, len(story.messages)), track)
         # Never over a saved story, an import only ever adds one
         story.name = self._free_name(self._stories_dir(), story.name, path)
         story.save(self._stories_dir())
@@ -246,17 +253,26 @@ class Game:
 
     def _remember(self, story: Story, messages: List[Dict[str, str]], track: Callable) -> bool:
         pieces = _story_pieces(messages)
-        whole = len(pieces) <= MAX_IMPORT_PIECES
+        read = 0
         for piece in track(pieces[-MAX_IMPORT_PIECES:]):
             try:
-                folded = fold(self.storyteller, self.config.get('ai_settings.fold_prompt'), story, piece)
-            except (openai.APIError, requests.RequestException) as e:
-                # The story is still worth having, its end is what the next turn needs
+                read += self._read_piece(story, piece)
+            except (openai.APIError, requests.RequestException, ValueError) as e:
+                # The story is still worth having, the next turn needs its end
                 logger.error(f"Failed to read all of {story.name}: {e}")
-                return False
-            whole = whole and folded
+                break
             self._keep_memory_small(story)
-        return whole
+        return read == len(pieces)
+
+    def _read_piece(self, story: Story, piece: List[Dict[str, str]]) -> bool:
+        prompt = self.config.get('ai_settings.fold_prompt')
+        for _ in range(LIMIT_TRIES - 1):
+            try:
+                return fold(self.storyteller, prompt, story, piece, IMPORT_FACT_CHANGES)
+            except openai.RateLimitError as e:
+                logger.error(f"Failed to read a piece, trying again in {LIMIT_WAIT} seconds: {e}")
+                time.sleep(LIMIT_WAIT)
+        return fold(self.storyteller, prompt, story, piece, IMPORT_FACT_CHANGES)
 
     def import_lore(self, path: str) -> int:
         story = self._current_story()
@@ -727,12 +743,13 @@ class Game:
             # The chat has no line where the game master was asked to go on, the messages do
             if message['role'] == 'assistant' and (index == 0 or chat[index - 1]['role'] != 'user'):
                 messages.append({'role': 'user', 'content': START_PROMPT if index == 0 else CONTINUE_PROMPT})
-            # The end of a long one, it's what leads to the next turn
-            messages.append({'role': message['role'], 'content': message['content'][-MAX_IMPORTED_MESSAGE:]})
+            messages.append({'role': message['role'], 'content': _english(message)})
         return messages
 
     def _recent_messages(self, messages: List[Dict[str, str]]) -> List[Dict[str, str]]:
-        messages = messages[-self.config.get('ai_settings.recent_messages'):]
+        # The end of a long one, it's what leads to the next turn
+        messages = [{**message, 'content': message['content'][-MAX_IMPORTED_MESSAGE:]}
+                    for message in messages[-self.config.get('ai_settings.recent_messages'):]]
         # Starting on a reply would leave it without the request it answers
         return messages[1:] if messages and messages[0]['role'] == 'assistant' else messages
 
@@ -785,16 +802,31 @@ def _remove_old_exports() -> None:
             shutil.rmtree(folder, ignore_errors=True)
 
 
+def _english(message: Dict[str, Any]) -> str:
+    original = message.get('original')
+    return original['content'] if original and original['language'] == 'en' else message['content']
+
+
+def _older_part(messages: List[Dict[str, str]], recent: int) -> List[Dict[str, str]]:
+    # With the start of a recent one that was too long to keep
+    cut = [{**message, 'content': message['content'][:-MAX_IMPORTED_MESSAGE]} for message in messages[len(messages) - recent:]]
+    return messages[:len(messages) - recent] + [message for message in cut if message['content']]
+
+
 def _story_pieces(messages: List[Dict[str, str]]) -> List[List[Dict[str, str]]]:
-    pieces = []
-    size = MAX_PIECE_CHARS
+    pieces = [[]]
+    size = 0
     for message in messages:
-        size += len(message['content'])
-        if size > MAX_PIECE_CHARS:
-            pieces.append([])
-            size = len(message['content'])
-        pieces[-1].append(message)
-    return pieces
+        text = message['content']
+        # KoboldAI and NovelAI keep a whole story in one
+        for start in range(0, len(text), MAX_PIECE_CHARS):
+            part = text[start:start + MAX_PIECE_CHARS]
+            if size + len(part) > MAX_PIECE_CHARS:
+                pieces.append([])
+                size = 0
+            pieces[-1].append({'role': message['role'], 'content': part})
+            size += len(part)
+    return [piece for piece in pieces if piece]
 
 
 def _is_address(address: str) -> bool:
