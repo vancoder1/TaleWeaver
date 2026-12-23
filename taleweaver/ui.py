@@ -764,8 +764,8 @@ def build_ui(game: Game) -> gr.Blocks:
         idea.input(use_idea, idea, [story_name, setting])
         ui.load(show_language, None, relabeled).then(show_provider, provider, provider_boxes)
         ui.load(**update_below_story)
-        # Only the player's own pick, a change from code would switch it back and forth
         roll_dice.input(show_errors(game.set_roll_dice), roll_dice, None)
+        # Only the player's own pick, a change from code would switch it back and forth
         interface_language.input(switch_language, interface_language, relabeled).then(
             show_provider, provider, provider_boxes).then(show_story, saved_stories, story_outputs).then(**list_quietly)
 

@@ -717,7 +717,7 @@ class Game:
               chat: List[Dict[str, str]]) -> Iterator[str]:
         reply = ''
         system_prompt = self._system_prompt(messages, chat)
-        messages = self._with_reminder(messages)
+        messages = self._with_reminder(messages, random.randint(1, 20))
         try:
             for piece in storyteller.stream(system_prompt, messages):
                 reply += piece
@@ -807,7 +807,7 @@ class Game:
                 f"{story_memory(story.facts, story.chapters)}\n\n"
                 f"{self.config.get('ai_settings.system_prompt')}")
 
-    def _with_reminder(self, messages: List[Dict[str, str]]) -> List[Dict[str, str]]:
+    def _with_reminder(self, messages: List[Dict[str, str]], roll: int = 1) -> List[Dict[str, str]]:
         request = messages[-1]['content']
         # A question to the game master gets a plain answer, not the story rules
         if request.lstrip().lower().startswith(QUESTION_PREFIX):
@@ -818,16 +818,11 @@ class Game:
         if story.note:
             reminder = f"[{story.note}]\n{reminder}"
         if self.config.get('game_options.roll_dice') and request not in (START_PROMPT, CONTINUE_PROMPT):
-            reminder = f"{self._roll()}\n{reminder}"
+            result = next(result for highest, result in ROLLS.items() if roll <= highest)
+            dice = self.config.get('ai_settings.dice_prompt').replace('{result}', result).replace('{name}', story.character['name'])
+            reminder = f"{dice}\n{reminder}"
         # Only sent, never saved, or the memory would fold it into the story
         return messages[:-1] + [{'role': 'user', 'content': f"{request}\n{reminder}"}]
-
-    def _roll(self) -> str:
-        roll = random.randint(1, 20)
-        result = next(result for highest, result in ROLLS.items() if roll <= highest)
-        logger.info(f"Rolled {roll}, a risky action {result}")
-        name = self._current_story().character['name']
-        return self.config.get('ai_settings.dice_prompt').replace('{result}', result).replace('{name}', name)
 
     def _message_index(self, chat_index: int) -> Optional[int]:
         story = self._current_story()
