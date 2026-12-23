@@ -20,7 +20,7 @@ from taleweaver.config import SAVE_LOCK, Config
 from taleweaver.formats import PNG_SIGNATURE, READ_ERRORS, character_card, fill_names, read_card, read_lore, read_story, write_card
 from taleweaver.memory import LORE_MESSAGES, fold, merge_chapters, prune_facts, story_memory, world_notes
 from taleweaver.story import Story, free_name, is_valid_name, last_played, list_stories, lore_entry, story_exists, story_file, trash_story
-from taleweaver.storyteller import OllamaStoryteller, Storyteller
+from taleweaver.storyteller import OllamaStoryteller, Storyteller, list_ollama_models, list_online_models
 from taleweaver.texts import FALLBACK, Texts, pick_language
 
 from loguru import logger
@@ -157,6 +157,19 @@ class Game:
 
     def models(self, provider: str) -> List[str]:
         return list(self._provider_setting(provider, 'models'))
+
+    def all_models(self, provider: str) -> List[str]:
+        known = self.models(provider)
+        base_url, api_key, _ = self.provider_settings(provider)
+        if provider != OLLAMA and not self.has_key(provider):
+            return known
+        try:
+            listed = list_ollama_models(base_url) if provider == OLLAMA else list_online_models(base_url, api_key)
+        except requests.RequestException as e:
+            # Not every provider has a list, and any name can be typed in
+            logger.error(f"Failed to list the models of {provider}: {e}")
+            return known
+        return known + sorted(set(listed) - set(known))
 
     def model_description(self, provider: str, model: str) -> str:
         # A model typed in by the player has none

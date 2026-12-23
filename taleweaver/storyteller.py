@@ -12,6 +12,27 @@ from loguru import logger
 OLLAMA_TIMEOUT = 600
 # Seconds between tries, free providers are often busy for a moment
 BUSY_WAITS = (1, 3, 6)
+# The model box works without the list, so it isn't worth a long wait
+LIST_TIMEOUT = 5
+
+
+def list_ollama_models(base_url: str) -> List[str]:
+    models = _get_list(f"{base_url.rstrip('/')}/api/tags", {}, 'models', 'name')
+    return [model.removesuffix(':latest') for model in models]
+
+
+def list_online_models(base_url: str, api_key: str) -> List[str]:
+    models = _get_list(f"{base_url.rstrip('/')}/models", {'Authorization': f"Bearer {api_key}"}, 'data', 'id')
+    # Google puts models/ in front, but takes the name without it
+    return [model.removeprefix('models/') for model in models]
+
+
+def _get_list(url: str, headers: Dict[str, str], key: str, name: str) -> List[str]:
+    response = requests.get(url, headers=headers, timeout=LIST_TIMEOUT)
+    response.raise_for_status()
+    answer = response.json()
+    models = answer.get(key) if isinstance(answer, dict) else None
+    return [model[name] for model in models or [] if isinstance(model, dict) and isinstance(model.get(name), str)]
 
 
 class Storyteller:
