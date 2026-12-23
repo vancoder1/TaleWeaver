@@ -835,7 +835,10 @@ class Page:
         self.game.set_interface_language(self.languages[name])
         return self.relabel(request)
 
-    def show_provider(self, name: str) -> Any:
+    def show_provider(self, name: Optional[str]) -> Any:
+        # Still empty while the page loads, it comes back here once it's filled in
+        if not name:
+            return [gr.skip()] * 5
         # The key itself never goes to the browser, only whether there is one
         address, _, model_name = self.game.provider_settings(name)
         return (address, gr.Textbox(value='', placeholder=_key_placeholder(self.game, name)),
