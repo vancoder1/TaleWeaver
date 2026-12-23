@@ -66,8 +66,10 @@
     "story_info": "Last played {date}, {replies} replies",
     "story_trashed": "{name} is in {folder} now.",
     "translating": "Translating",
+    "reading": "Reading the story",
     "loading_stopped": "Stopped. The story stays as it was, and the next Load goes on from here.",
     "imported": "Imported {name}.",
+    "imported_partly": "Imported {name}, but the game master couldn't read all of it and only remembers a part. You can add what matters in the Memory tab.",
 
     "character": "Character",
     "picture": "Picture",

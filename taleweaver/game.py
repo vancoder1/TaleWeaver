@@ -52,6 +52,10 @@ NO_SPACE_LANGUAGES = ('zh-CN', 'ja')
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
 # A whole imported book in one message would go to the game master every turn
 MAX_IMPORTED_MESSAGE = 4000
+# What the AI reads of an imported chat in one request, up to 6000 tokens in Russian
+MAX_PIECE_CHARS = 12000
+# A few minutes of reading, of a longer chat it's the later part
+MAX_IMPORT_PIECES = 20
 EXPORT_PREFIX = 'taleweaver_exports_'
 # Old enough that no open TaleWeaver still uses it
 OLD_EXPORT_SECONDS = 7 * 24 * 3600
@@ -215,7 +219,7 @@ class Game:
         logger.info(f"Copied story {name} to {story.name}")
         return story.name
 
-    def import_story(self, path: str) -> str:
+    def import_story(self, path: str, track: Callable = iter) -> Tuple[str, bool]:
         player = self.selected_character() or self.config.get('character.name')
         try:
             story = read_story(self._read_upload(path, 'error_import'), _file_name(path), player)
@@ -225,17 +229,34 @@ class Game:
         if not _is_story(story) or story.language not in self.config.get('game_options.languages').values():
             logger.error(f"Failed to import {path}, it isn't a story")
             raise GameError(self.text('error_import'))
+        whole = True
         # Other apps' files only have the chat, the game master needs its own side of it
         if not story.messages:
             # Retry and Undo expect a reply last, an unanswered line can be typed again
             while story.chat and story.chat[-1]['role'] == 'user':
                 story.chat.pop()
-            story.messages = self._messages_from_chat(story.chat)
+            messages = self._messages_from_chat(story.chat)
+            story.messages = self._recent_messages(messages)
+            whole = self._remember(story, messages[:len(messages) - len(story.messages)], track)
         # Never over a saved story, an import only ever adds one
         story.name = self._free_name(self._stories_dir(), story.name, path)
         story.save(self._stories_dir())
         logger.info(f"Imported story {story.name}")
-        return story.name
+        return story.name, whole
+
+    def _remember(self, story: Story, messages: List[Dict[str, str]], track: Callable) -> bool:
+        pieces = _story_pieces(messages)
+        whole = len(pieces) <= MAX_IMPORT_PIECES
+        for piece in track(pieces[-MAX_IMPORT_PIECES:]):
+            try:
+                folded = fold(self.storyteller, self.config.get('ai_settings.fold_prompt'), story, piece)
+            except (openai.APIError, requests.RequestException) as e:
+                # The story is still worth having, its end is what the next turn needs
+                logger.error(f"Failed to read all of {story.name}: {e}")
+                return False
+            whole = whole and folded
+            self._keep_memory_small(story)
+        return whole
 
     def import_lore(self, path: str) -> int:
         story = self._current_story()
@@ -559,10 +580,9 @@ class Game:
             logger.error("Failed to fold the story, the AI answer wasn't usable")
             return
         story.messages = story.messages[-recent:]
-        self._keep_memory_small()
+        self._keep_memory_small(story)
 
-    def _keep_memory_small(self) -> None:
-        story = self._current_story()
+    def _keep_memory_small(self, story: Story) -> None:
         try:
             prune_facts(self.storyteller, self.config.get('ai_settings.least_facts_prompt'), story)
             merge_chapters(self.storyteller, self.config.get('ai_settings.merge_chapters_prompt'), story)
@@ -709,6 +729,9 @@ class Game:
                 messages.append({'role': 'user', 'content': START_PROMPT if index == 0 else CONTINUE_PROMPT})
             # The end of a long one, it's what leads to the next turn
             messages.append({'role': message['role'], 'content': message['content'][-MAX_IMPORTED_MESSAGE:]})
+        return messages
+
+    def _recent_messages(self, messages: List[Dict[str, str]]) -> List[Dict[str, str]]:
         messages = messages[-self.config.get('ai_settings.recent_messages'):]
         # Starting on a reply would leave it without the request it answers
         return messages[1:] if messages and messages[0]['role'] == 'assistant' else messages
@@ -760,6 +783,18 @@ def _remove_old_exports() -> None:
             continue
         if old:
             shutil.rmtree(folder, ignore_errors=True)
+
+
+def _story_pieces(messages: List[Dict[str, str]]) -> List[List[Dict[str, str]]]:
+    pieces = []
+    size = MAX_PIECE_CHARS
+    for message in messages:
+        size += len(message['content'])
+        if size > MAX_PIECE_CHARS:
+            pieces.append([])
+            size = len(message['content'])
+        pieces[-1].append(message)
+    return pieces
 
 
 def _is_address(address: str) -> bool:

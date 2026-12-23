@@ -66,8 +66,10 @@
     "story_info": "마지막 플레이 {date}, 답변 {replies}개",
     "story_trashed": "{name}을(를) {folder}로 옮겼어요.",
     "translating": "번역 중",
+    "reading": "이야기를 읽는 중",
     "loading_stopped": "멈췄어요. 이야기는 그대로이고, 다음에 불러오면 여기서부터 이어져요.",
     "imported": "{name}을(를) 가져왔어요.",
+    "imported_partly": "{name}을(를) 가져왔지만, 게임 마스터가 전부 읽지는 못해서 일부만 기억해요. 중요한 내용은 기억 탭에서 추가할 수 있어요.",
 
     "character": "캐릭터",
     "picture": "이미지",

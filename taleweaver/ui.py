@@ -380,9 +380,12 @@ def build_ui(game: Game) -> gr.Blocks:
             return pick_story(game.duplicate_story(name))
 
         @show_errors
-        def import_story(path: str) -> Any:
-            name = game.import_story(path)
-            gr.Info(game.text('imported', name=name))
+        def import_story(path: str, progress: gr.Progress = gr.Progress()) -> Any:
+            name, whole = game.import_story(path, functools.partial(progress.tqdm, desc=game.text('reading'), unit=''))
+            if whole:
+                gr.Info(game.text('imported', name=name))
+            else:
+                gr.Warning(game.text('imported_partly', name=name))
             return pick_story(name)
 
         def act(text: str) -> Any:
@@ -520,7 +523,8 @@ def build_ui(game: Game) -> gr.Blocks:
         rename_button.click(rename_story, [saved_stories, new_name], [saved_stories, story_title], concurrency_id='story')
         new_name.submit(rename_story, [saved_stories, new_name], [saved_stories, story_title], concurrency_id='story')
         duplicate_button.click(duplicate_story, saved_stories, saved_stories)
-        import_button.upload(import_story, import_button, saved_stories)
+        # A long chat is read by the AI first, one request at a time like the story's own
+        import_button.upload(import_story, import_button, saved_stories, concurrency_id='story')
         # A long story takes a while to translate, the progress shows over the saved story
         load_controls = [load_button, stop_load_button, start_button, memory_tab]
         # Kept at the click, the player can pick another story while this one waits for a reply

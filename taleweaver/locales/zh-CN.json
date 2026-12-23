@@ -66,8 +66,10 @@
     "story_info": "上次游玩：{date}，共 {replies} 条回复",
     "story_trashed": "{name} 已移到 {folder}。",
     "translating": "正在翻译",
+    "reading": "正在阅读故事",
     "loading_stopped": "已停止。故事保持原样，下次载入会从这里继续。",
     "imported": "已导入 {name}。",
+    "imported_partly": "已导入 {name}，但游戏主持人没能读完全部内容，只记得其中一部分。你可以在“记忆”标签页补充重要内容。",
 
     "character": "角色",
     "picture": "图片",

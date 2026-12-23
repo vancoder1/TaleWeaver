@@ -66,8 +66,10 @@
     "story_info": "最終プレイ {date}、返信 {replies} 件",
     "story_trashed": "{name} を {folder} に移しました。",
     "translating": "翻訳中",
+    "reading": "物語を読んでいます",
     "loading_stopped": "停止しました。物語は元のままで、次に読み込むとここから続きます。",
     "imported": "{name} を読み込みました。",
+    "imported_partly": "{name} をインポートしましたが、ゲームマスターは全部を読みきれず、一部しか覚えていません。大事なことは「記憶」タブで追加できます。",
 
     "character": "キャラクター",
     "picture": "画像",
