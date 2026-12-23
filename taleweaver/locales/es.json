@@ -132,7 +132,7 @@
     "error_import_lore": "Ese archivo no tiene notas del mundo. Acepta World Info de SillyTavern, libros de lore de NovelAI, Story Cards de AI Dungeon y tarjetas de personaje con libro de lore.",
     "error_import_character": "Ese archivo no es una tarjeta de personaje. Acepta tarjetas PNG, JSON y CHARX.",
     "error_no_story": "Primero empieza o carga una historia.",
-    "error_other_story": "Ahora hay otra historia abierta, quizá desde otra pestaña del navegador. No se cambió nada y esta página ya muestra esa historia.",
+    "error_old_page": "Esta página estaba desactualizada, quizá por otra pestaña del navegador. No se cambió nada y ahora muestra la historia tal como está.",
     "error_memory_changed": "La historia avanzó desde que abriste esta pestaña, así que no se cambió nada. Copia lo que escribiste, abre otra pestaña y vuelve para ver la memoria nueva.",
     "error_too_far_back": "«Reintentar» y «Deshacer» no llegan más atrás: la parte anterior ya está en la memoria del narrador.",
     "error_character_name": "Usa hasta 50 letras, números, espacios y guiones en el nombre del personaje.",

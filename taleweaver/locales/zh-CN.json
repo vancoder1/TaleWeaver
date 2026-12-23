@@ -132,7 +132,7 @@
     "error_import_lore": "这个文件里没有世界设定。它支持 SillyTavern World Info、NovelAI 设定集、AI Dungeon 故事卡，以及带设定集的角色卡。",
     "error_import_character": "这个文件不是角色卡。它支持 PNG、JSON 和 CHARX 角色卡。",
     "error_no_story": "请先开始或读取一个故事。",
-    "error_other_story": "现在打开的是另一个故事，可能是在浏览器的其他标签页中打开的。没有做任何更改，此页面现在显示的是那个故事。",
+    "error_old_page": "此页面的内容已过期，可能是因为浏览器的其他标签页。没有做任何更改，现在显示的是最新的故事。",
     "error_memory_changed": "打开这个标签页之后故事又有了进展，所以没有做任何更改。请先复制你输入的内容，切换到其他标签页再回来，就能看到新的记忆。",
     "error_too_far_back": "重试和撤销最多只能退到这里，更早的内容已经存进游戏主持人的记忆里了。",
     "error_character_name": "角色名字最多 50 个字符，可以用文字、数字、空格和连字符。",
