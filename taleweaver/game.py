@@ -68,6 +68,8 @@ EXPORT_PREFIX = 'taleweaver_exports_'
 # Old enough that no open TaleWeaver still uses it
 OLD_EXPORT_SECONDS = 7 * 24 * 3600
 ROLES = ('user', 'assistant')
+# Words of a name that are in facts about others too
+NOT_NAMES = {'the', 'of', 'a', 'an', 'and', 'sir', 'lady', 'lord', 'old', 'young'}
 # Up to the last full sentence, with the quotes or bold that close it
 FULL_SENTENCES = re.compile(r'.*[.!?…]["”’*_)\]]*(?=\s|$)', re.DOTALL)
 
@@ -596,14 +598,18 @@ class Game:
         # Sorted, not filtered, a hero named in another alphabet may not be in any of them
         return sorted(self._current_story().facts, key=self._is_about_hero, reverse=True)
 
-    def save_facts(self, facts: List[str]) -> None:
+    def change_facts(self, before: List[str], after: List[str]) -> None:
+        story = self._current_story()
+        after = [fact.strip() for fact in after if fact.strip()]
+        # Only the lines the player touched, the game master can add its own meanwhile
+        kept = [fact for fact in story.facts if fact not in before or fact in after]
+        added = [fact for fact in after if fact not in before and fact not in kept]
         # The oldest are dropped first when there are too many, so the hero's go last
-        facts = sorted([fact.strip() for fact in facts if fact.strip()], key=self._is_about_hero)
-        self._change(self._current_story(), facts=facts)
+        self._change(story, facts=sorted(kept + added, key=self._is_about_hero))
 
     def _is_about_hero(self, fact: str) -> bool:
-        words = [word for word in re.findall(r'\w{3,}', self._current_story().character['name'].lower()) if word != 'the']
-        return not {'hero', *words}.isdisjoint(re.findall(r'\w+', fact.lower()))
+        name = set(_words(self._current_story().character['name'])) - NOT_NAMES
+        return not name.union(['hero']).isdisjoint(_words(fact))
 
     def save_character(self, name: str, backstory: str, picture: Optional[str]) -> None:
         name = name.strip()
@@ -1051,6 +1057,10 @@ def _is_story(story: Story) -> bool:
 
 def _is_original(original: Any) -> bool:
     return isinstance(original, dict) and all(isinstance(original.get(key), str) for key in ('language', 'content'))
+
+
+def _words(text: str) -> List[str]:
+    return re.findall(r'\w+', text.lower())
 
 
 def _rough_tokens(text: str) -> int:

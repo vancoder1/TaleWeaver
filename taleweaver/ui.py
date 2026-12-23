@@ -11,6 +11,7 @@ from taleweaver.game import OLLAMA, REPLY_OPTIONS, Game, GameError
 
 from loguru import logger
 
+NOTE_FACTS = r"(text, shown) => shown.split('\n')[0] + '\n' + text"
 CSS_PATH = os.path.join(os.path.dirname(__file__), 'ui.css')
 THEME = gr.themes.Base(
     primary_hue=gr.themes.colors.stone,
@@ -484,21 +485,27 @@ def build_ui(game: Game) -> gr.Blocks:
 
         def show_facts(**props: Any) -> Any:
             text = '\n'.join(game.facts_hero_first()) if game.story else ''
-            shown = (text, _memory_version(game)) if game.story else None
+            shown = f"{game.story.name}\n{text}" if game.story else ''
             return gr.Accordion(visible=bool(game.story)), gr.Textbox(value=text, **props), shown
 
         def show_below_story() -> Any:
             return *show_versions(), *show_facts()
 
         @show_errors
-        def save_facts(text: str, shown: Any) -> Any:
+        def save_facts(text: str, shown: str) -> Any:
+            name, _, facts_before = shown.partition('\n')
             # Leaving the box without a change isn't an edit
-            if not shown or text == shown[0]:
+            if text == facts_before or not game.story:
                 return gr.skip()
-            _check_memory(game, shown[1])
-            game.save_facts(text.splitlines())
-            # Not the box, the player may be typing in it again
-            return text, _memory_version(game)
+            if name != game.story.name:
+                raise GameError(game.text('error_memory_changed'))
+            try:
+                game.change_facts(facts_before.splitlines(), text.splitlines())
+            except OSError as e:
+                # As before the edit, so leaving the box again tries again
+                gr.Warning(_error_text(game, e))
+                return shown
+            return gr.skip()
 
         @show_errors
         def earlier_version() -> Any:
@@ -639,7 +646,9 @@ def build_ui(game: Game) -> gr.Blocks:
             gr.Info(game.text('ai_saved'))
 
         version_controls = [versions, earlier_button, version_count, later_button]
-        shown_facts = gr.State()
+        # Not a State, that's read when the save runs and not when the player leaves the box
+        # The story's name, then its facts
+        shown_facts = gr.Textbox(visible=False)
         facts_controls = [facts_panel, story_facts, shown_facts]
         below_story = [*version_controls, *facts_controls]
         controls = [act_button, continue_button, stop_button, action, *below_story]
@@ -667,17 +676,18 @@ def build_ui(game: Game) -> gr.Blocks:
         branch_event.then(branched, None, branch_controls, queue=False)
         # Once more behind the reply, its last words can still arrive after Stop
         stop_button.click(stop, None, [chat, *branch_controls], cancels=[*playing, branch_event], queue=False).then(
-            lambda: (_story_chat(game), *show_below_story(), _story_title(game)), None, [chat, *below_story, story_title],
+            lambda: (_story_chat(game), *show_versions(), _story_title(game)), None, [chat, *version_controls, story_title],
             concurrency_id='story', show_progress='hidden')
         # A turn does it in idle()
+        update_versions = {'fn': show_versions, 'outputs': version_controls, 'queue': False}
         update_below_story = {'fn': show_below_story, 'outputs': below_story, 'queue': False}
-        chat.undo(undo, action, [chat, action], concurrency_id='story').then(**update_below_story)
+        chat.undo(undo, action, [chat, action], concurrency_id='story').then(**update_versions)
         start_event.then(**update_below_story)
         chat.edit(edit, None, chat, concurrency_id='story')
         # Saved on leaving the box, so a click on Act can't lose it
-        story_facts.blur(save_facts, [story_facts, shown_facts], shown_facts, concurrency_id='story', show_progress='hidden')
-        # The Memory tab changes the same facts
-        story_tab.select(show_facts, None, facts_controls, concurrency_id='story', show_progress='hidden')
+        story_facts.blur(save_facts, [story_facts, shown_facts], shown_facts, concurrency_id='story', trigger_mode='multiple', show_progress='hidden')
+        # Already in the browser, a second change can come before the first is saved
+        story_facts.blur(None, [story_facts, shown_facts], shown_facts, js=NOTE_FACTS, trigger_mode='multiple')
         earlier_button.click(earlier_version, None, [chat, *version_controls], concurrency_id='story')
         later_button.click(later_version, None, [chat, *version_controls], concurrency_id='story')
         # A new story is only saved with its first reply, which can come from Continue or Act
@@ -714,7 +724,8 @@ def build_ui(game: Game) -> gr.Blocks:
         shown_memory = gr.State()
         # Behind a reply, it can fold old turns into the memory first
         memory_tab.select(show_memory, None, [*memory_boxes, context, shown_memory], concurrency_id='story')
-        save_memory_button.click(save_memory, [*memory_boxes, shown_memory], [*memory_boxes, context, shown_memory], concurrency_id='story')
+        save_memory_button.click(save_memory, [*memory_boxes, shown_memory], [*memory_boxes, context, shown_memory], concurrency_id='story').then(
+            show_facts, None, facts_controls, queue=False)
         # Save has to wait for the new rows, or it would drop them
         import_lore_button.upload(lambda: gr.Button(interactive=False), None, save_memory_button, queue=False).then(
             import_lore, [import_lore_button, lore, shown_memory], [lore, context], concurrency_id='story').then(
