@@ -41,11 +41,11 @@ ROLES = {'user': 'Player', 'assistant': 'Game master'}
 
 
 def fold(storyteller: Union[Storyteller, OllamaStoryteller], prompt: str, story: Story,
-         old_messages: List[Dict[str, str]]) -> bool:
+         old_messages: List[Dict[str, str]], max_changes: int = MAX_FACT_CHANGES) -> bool:
     answer = _ask_json(storyteller, prompt, fold_request(story, old_messages), FOLD_SCHEMA)
     if not answer or not _is_text(answer.get('chapter')):
         return False
-    story.facts = apply_changes(story.facts, answer)
+    story.facts = apply_changes(story.facts, answer, max_changes)
     story.chapters.append(answer['chapter'].strip())
     return True
 
@@ -89,21 +89,21 @@ def fold_request(story: Story, old_messages: List[Dict[str, str]]) -> str:
     return request
 
 
-def apply_changes(facts: List[str], changes: Dict[str, Any]) -> List[str]:
+def apply_changes(facts: List[str], changes: Dict[str, Any], max_changes: int = MAX_FACT_CHANGES) -> List[str]:
     facts = list(facts)
     changed = set()
     valid_changes = [change for change in _list(changes, 'change')
                      if isinstance(change, dict) and _is_number(change.get('number'), facts) and _is_text(change.get('fact'))]
-    for change in valid_changes[:MAX_FACT_CHANGES]:
+    for change in valid_changes[:max_changes]:
         facts[change['number'] - 1] = change['fact'].strip()
         changed.add(change['number'])
     # A fact that was just changed stays, even if the model also asked to remove it
     removed = [number for number in _list(changes, 'remove') if _is_number(number, facts) and number not in changed]
-    removed = set(list(dict.fromkeys(removed))[:MAX_FACT_CHANGES])
+    removed = set(list(dict.fromkeys(removed))[:max_changes])
     facts = [fact for number, fact in enumerate(facts, 1) if number not in removed]
     added = list(dict.fromkeys(fact.strip() for fact in _list(changes, 'add') if _is_text(fact) and fact.strip() not in facts))
     # Adding to an empty bible can't break it, and an old save's summary has many facts at once
-    return facts + added[:MAX_FACT_CHANGES if facts else MAX_FACTS]
+    return facts + added[:max_changes if facts else MAX_FACTS]
 
 
 def story_memory(facts: List[str], chapters: List[str]) -> str:

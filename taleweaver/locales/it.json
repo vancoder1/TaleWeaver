@@ -66,8 +66,10 @@
     "story_info": "Ultima partita {date}, {replies} risposte",
     "story_trashed": "{name} ora è in {folder}.",
     "translating": "Traduzione",
+    "reading": "Lettura della storia",
     "loading_stopped": "Interrotto. La storia resta com'era, e il prossimo caricamento riprenderà da qui.",
     "imported": "{name} importata.",
+    "imported_partly": "{name} è stata importata, ma non è stata letta tutta, quindi il master ne ricorda solo una parte. Eliminala e importala di nuovo, oppure caricala e aggiungi ciò che conta in Memoria.",
 
     "character": "Personaggio",
     "picture": "Immagine",

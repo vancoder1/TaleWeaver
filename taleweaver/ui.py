@@ -146,6 +146,8 @@ def build_ui(game: Game) -> gr.Blocks:
     translated = []
     # The pages where Stop was clicked during a Load
     stopped = set()
+    # And the ones where it was clicked while an imported story was read
+    stopped_reading = set()
 
     def say(component: Any, **keys: str) -> Any:
         # Kept, so switching the language can put the same words in another one
@@ -226,6 +228,7 @@ def build_ui(game: Game) -> gr.Blocks:
                         play_as = say(gr.Dropdown(choices=game.characters(), value=None), label='play_as')
                         start_button = say(gr.Button(variant='primary'), value='start')
                         import_button = say(gr.UploadButton(file_types=STORY_FILES, size='sm'), label='import_story')
+                        stop_import_button = say(gr.Button(size='sm', visible=False), value='stop')
 
             with say(gr.Tab('', id='characters'), label='tab_characters') as characters_tab:
                 characters = say(gr.Dropdown(choices=game.characters(), value=None), label='character')
@@ -379,10 +382,26 @@ def build_ui(game: Game) -> gr.Blocks:
         def duplicate_story(name: str) -> Any:
             return pick_story(game.duplicate_story(name))
 
+        def reading(request: gr.Request) -> Any:
+            stopped_reading.discard(request.session_hash)
+            return gr.UploadButton(visible=False), gr.Button(visible=True, interactive=True)
+
+        def read() -> Any:
+            return gr.UploadButton(visible=True), gr.Button(visible=False)
+
+        def stop_reading(request: gr.Request) -> Any:
+            stopped_reading.add(request.session_hash)
+            # The piece being read still has to come back
+            return gr.Button(interactive=False)
+
         @show_errors
-        def import_story(path: str) -> Any:
-            name = game.import_story(path)
-            gr.Info(game.text('imported', name=name))
+        def import_story(path: str, request: gr.Request, progress: gr.Progress = gr.Progress()) -> Any:
+            track = functools.partial(progress.tqdm, desc=game.text('reading'), unit='')
+            name, whole = game.import_story(path, track, lambda: request.session_hash in stopped_reading)
+            if whole:
+                gr.Info(game.text('imported', name=name))
+            else:
+                gr.Warning(game.text('imported_partly', name=name))
             return pick_story(name)
 
         def act(text: str) -> Any:
@@ -520,7 +539,12 @@ def build_ui(game: Game) -> gr.Blocks:
         rename_button.click(rename_story, [saved_stories, new_name], [saved_stories, story_title], concurrency_id='story')
         new_name.submit(rename_story, [saved_stories, new_name], [saved_stories, story_title], concurrency_id='story')
         duplicate_button.click(duplicate_story, saved_stories, saved_stories)
-        import_button.upload(import_story, import_button, saved_stories)
+        # The AI reads a long chat first, in the same queue as the replies
+        import_buttons = [import_button, stop_import_button]
+        import_button.upload(reading, None, import_buttons, queue=False).then(
+            import_story, import_button, saved_stories, concurrency_id='story'
+        ).then(read, None, import_buttons, queue=False)
+        stop_import_button.click(stop_reading, None, stop_import_button, queue=False)
         # A long story takes a while to translate, the progress shows over the saved story
         load_controls = [load_button, stop_load_button, start_button, memory_tab]
         # Kept at the click, the player can pick another story while this one waits for a reply

@@ -66,8 +66,10 @@
     "story_info": "Última partida: {date}, {replies} respuestas",
     "story_trashed": "{name} está ahora en {folder}.",
     "translating": "Traduciendo",
+    "reading": "Leyendo la historia",
     "loading_stopped": "Detenido. La historia sigue como estaba, y la próxima carga continuará desde aquí.",
     "imported": "Se importó {name}.",
+    "imported_partly": "Se importó {name}, pero no se leyó entera, así que el narrador solo recuerda una parte. Bórrala e impórtala otra vez, o cárgala y añade lo importante en Memoria.",
 
     "character": "Personaje",
     "picture": "Imagen",

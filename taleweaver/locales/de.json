@@ -66,8 +66,10 @@
     "story_info": "Zuletzt gespielt {date}, {replies} Antworten",
     "story_trashed": "{name} liegt jetzt in {folder}.",
     "translating": "Übersetzen",
+    "reading": "Die Geschichte wird gelesen",
     "loading_stopped": "Angehalten. Die Geschichte bleibt, wie sie war, und das nächste Laden macht hier weiter.",
     "imported": "{name} importiert.",
+    "imported_partly": "{name} ist importiert, wurde aber nicht ganz gelesen, deshalb kennt der Spielleiter nur einen Teil. Lösche sie und importiere sie noch einmal, oder lade sie und ergänze Wichtiges unter Gedächtnis.",
 
     "character": "Figur",
     "picture": "Bild",
