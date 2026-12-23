@@ -535,7 +535,9 @@ def build_ui(game: Game) -> gr.Blocks:
             play(continue_button.click, continue_story, None),
             play(chat.retry, retry, None),
         ]
-        stop_button.click(stop, None, [chat, *controls], cancels=playing, queue=False)
+        # Once more behind the reply, its last words can still arrive after Stop
+        stop_button.click(stop, None, [chat, *controls], cancels=playing, queue=False).then(
+            lambda: _story_chat(game), None, chat, concurrency_id='story', show_progress='hidden')
         chat.undo(undo, action, [chat, action], concurrency_id='story')
         chat.edit(edit, None, chat, concurrency_id='story')
         # A new story is only saved with its first reply, which can come from Continue or Act
