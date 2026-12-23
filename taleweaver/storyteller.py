@@ -11,7 +11,7 @@ from loguru import logger
 # A local model can take minutes to load and answer on a slow PC
 OLLAMA_TIMEOUT = 600
 # Seconds between tries, free providers are often busy for a moment
-BUSY_WAITS = (3, 6)
+BUSY_WAITS = (1, 3, 6)
 
 
 class Storyteller:
@@ -23,7 +23,8 @@ class Storyteller:
 
     def _initialize_client(self, base_url: str, api_key: str) -> OpenAI:
         # Always pass the key, or an OPENAI_API_KEY on the PC gets sent to another site
-        return OpenAI(base_url=base_url, api_key=api_key)
+        # Its own retries can sleep for minutes and Stop can't cut in, _ask() does them
+        return OpenAI(base_url=base_url, api_key=api_key, max_retries=0)
 
     def tell(self, system_prompt: str, messages: List[Dict[str, str]], schema: Optional[Dict[str, Any]] = None) -> str:
         # No response_format, not every free provider takes it
@@ -49,10 +50,11 @@ class Storyteller:
             else:
                 yield response
                 return
+            # Nothing yet, but Stop can cut in every second
+            yield None
             for _ in range(wait):
-                # Nothing yet, but Stop can cut in here
-                yield None
                 time.sleep(1)
+                yield None
         yield self._request(system_prompt, messages, **options)
 
     def _request(self, system_prompt: str, messages: List[Dict[str, str]], **options: Any) -> Any:
