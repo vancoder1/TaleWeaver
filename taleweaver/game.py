@@ -163,11 +163,13 @@ class Game:
         base_url, api_key, _ = self.provider_settings(provider)
         if provider != OLLAMA and not self.has_key(provider):
             return known
+        if provider == OLLAMA and not self._has_address(OLLAMA):
+            base_url = self._default_address(OLLAMA)
         try:
             listed = list_ollama_models(base_url) if provider == OLLAMA else list_online_models(base_url, api_key)
-        except requests.RequestException as e:
-            # Not every provider has a list, and any name can be typed in
-            logger.error(f"Failed to list the models of {provider}: {e}")
+        except (requests.RequestException, UnicodeError) as e:
+            # Only its type, the message can have the key in it
+            logger.error(f"Failed to list the models of {provider}: {type(e).__name__}")
             return known
         return known + sorted(set(listed) - set(known))
 

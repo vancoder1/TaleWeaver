@@ -575,11 +575,11 @@ def build_ui(game: Game) -> gr.Blocks:
         # Switching provider shows its saved address, key and model, saving picks it
         provider.change(show_provider, provider, [base_url, api_key, model])
         # Only while the settings are open, so loading the page doesn't ask any provider
-        provider.input(list_models, provider, model, show_progress='hidden')
-        settings_tab.select(list_models, provider, model, show_progress='hidden')
+        list_quietly = {'fn': list_models, 'inputs': provider, 'outputs': model, 'show_progress': 'hidden', 'trigger_mode': 'always_last'}
+        provider.input(show_provider, provider, [base_url, api_key, model], trigger_mode='always_last').then(**list_quietly)
+        settings_tab.select(**list_quietly)
         model.change(describe_model, [provider, model], model)
-        save_ai_button.click(save_ai_settings, [provider, base_url, api_key, model, system_prompt]).success(
-            list_models, provider, model, show_progress='hidden')
+        save_ai_button.click(save_ai_settings, [provider, base_url, api_key, model, system_prompt]).success(**list_quietly)
         ui.load(lambda: game.config.get('ai_settings.provider'), None, provider)
         ui.load(show_stories, None, saved_stories)
         ui.load(show_characters, [characters, play_as], [characters, play_as])
@@ -588,6 +588,6 @@ def build_ui(game: Game) -> gr.Blocks:
         ui.load(show_language, None, relabeled).then(show_provider, provider, [base_url, api_key, model])
         # Only the player's own pick, a change from code would switch it back and forth
         interface_language.input(switch_language, interface_language, relabeled).then(
-            show_provider, provider, [base_url, api_key, model]).then(show_story, saved_stories, story_outputs)
+            show_provider, provider, [base_url, api_key, model]).then(show_story, saved_stories, story_outputs).then(**list_quietly)
 
     return ui

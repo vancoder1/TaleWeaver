@@ -1,4 +1,5 @@
 import json
+import re
 import time
 from typing import Any, Dict, Iterator, List, Optional
 
@@ -14,6 +15,8 @@ OLLAMA_TIMEOUT = 600
 BUSY_WAITS = (1, 3, 6)
 # The model box works without the list, so it isn't worth a long wait
 LIST_TIMEOUT = 5
+# These make pictures, sound or numbers, not a story
+OTHER_MODELS = re.compile(r'embed|image|imagen|veo|tts|audio|whisper|rerank', re.IGNORECASE)
 
 
 def list_ollama_models(base_url: str) -> List[str]:
@@ -32,7 +35,8 @@ def _get_list(url: str, headers: Dict[str, str], key: str, name: str) -> List[st
     response.raise_for_status()
     answer = response.json()
     models = answer.get(key) if isinstance(answer, dict) else None
-    return [model[name] for model in models or [] if isinstance(model, dict) and isinstance(model.get(name), str)]
+    names = [model[name] for model in models or [] if isinstance(model, dict) and isinstance(model.get(name), str)]
+    return [name for name in names if not OTHER_MODELS.search(name)]
 
 
 class Storyteller:
