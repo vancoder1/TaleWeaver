@@ -260,7 +260,7 @@ class Game:
         # The story already goes on from its last line
         if index >= len(story.chat) - 1:
             return None
-        new_story = replace(story, name=free_name(self._stories_dir(), story.name), chat=story.chat[:index + 1], versions=[], version=0)
+        new_story = replace(story, chat=story.chat[:index + 1], versions=[], version=0)
         message_index = self._message_index(index)
         whole = True
         if message_index is not None:
@@ -271,8 +271,9 @@ class Game:
         # Another tab can have moved on to another story while this one was read
         if stopped() or self.story is not story:
             return None
-        # The backstory can be saved meanwhile
+        # The backstory can be saved meanwhile, and Duplicate can take a name
         new_story.character = story.character
+        new_story.name = free_name(self._stories_dir(), story.name)
         new_story.save(self._stories_dir())
         self.story = new_story
         logger.info(f"Started {new_story.name} from line {index} of {story.name}")
@@ -283,7 +284,9 @@ class Game:
         story.facts = []
         story.chapters = []
         recent = self.config.get('ai_settings.recent_messages')
-        messages = self._messages_from_chat(story.chat[:-recent] + [self._with_english(line, story) for line in story.chat[-recent:]])
+        # Each can take minutes when the model translates
+        lines = [line if stopped() else self._with_english(line, story) for line in story.chat[-recent:]]
+        messages = self._messages_from_chat(story.chat[:-recent] + lines)
         story.messages = self._recent_messages(messages)
         return self._remember(story, _older_part(messages, len(story.messages)), track, stopped)
 

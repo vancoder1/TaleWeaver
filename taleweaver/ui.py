@@ -497,10 +497,10 @@ def build_ui(game: Game) -> gr.Blocks:
             # Gradio sends the click twice
             branches.setdefault(request.session_hash, threading.Event())
             # The page has the setting as its first line
-            return data.index - 1, *busy(), gr.Tab(interactive=False), gr.Button(interactive=False)
+            return data.index - 1, *busy(), gr.Tab(interactive=False), gr.Button(interactive=False), gr.Button(interactive=False)
 
         def branched() -> Any:
-            return *idle(), gr.Tab(interactive=True), gr.Button(interactive=True)
+            return *idle(), gr.Tab(interactive=True), gr.Button(interactive=True), gr.Button(interactive=True)
 
         def stop(request: gr.Request) -> Any:
             reading_again = branches.pop(request.session_hash, None)
@@ -508,7 +508,7 @@ def build_ui(game: Game) -> gr.Blocks:
                 reading_again.set()
                 return _story_chat(game), *branched()
             # The half-written reply was never saved, so the screen goes back to the save
-            return _story_chat(game), *idle(), gr.skip(), gr.skip()
+            return _story_chat(game), *idle(), gr.skip(), gr.skip(), gr.skip()
 
         @show_errors
         def show_characters(shown: Optional[str], playing: Optional[str]) -> Any:
@@ -591,16 +591,17 @@ def build_ui(game: Game) -> gr.Blocks:
             play(continue_button.click, continue_story, None),
             play(chat.retry, retry, None),
         ]
-        # Once more behind the reply, its last words can still arrive after Stop
         picked_line = gr.State()
         # The memory on the screen is the old story's, saving it now would land in the new one
-        branch_controls = [*controls, memory_tab, start_button]
+        branch_controls = [*controls, memory_tab, start_button, load_button]
         # Gradio calls it a like, the button says what it does
         branch_event = chat.like(pick_line, None, [picked_line, *branch_controls], queue=False).then(
             branch, picked_line, [chat, story_title], concurrency_id='story')
         branch_event.then(branched, None, branch_controls, queue=False)
+        # Once more behind the reply, its last words can still arrive after Stop
         stop_button.click(stop, None, [chat, *branch_controls], cancels=[*playing, branch_event], queue=False).then(
-            lambda: (_story_chat(game), *show_versions()), None, [chat, *version_controls], concurrency_id='story', show_progress='hidden')
+            lambda: (_story_chat(game), *show_versions(), _story_title(game)), None, [chat, *version_controls, story_title],
+            concurrency_id='story', show_progress='hidden')
         # A turn does it in idle()
         update_versions = {'fn': show_versions, 'outputs': version_controls, 'queue': False}
         chat.undo(undo, action, [chat, action], concurrency_id='story').then(**update_versions)
