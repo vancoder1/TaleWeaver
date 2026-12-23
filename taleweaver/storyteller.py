@@ -1,11 +1,17 @@
 import json
+import time
 from typing import Any, Dict, Iterator, List, Optional
 
+import openai
 import requests
 from openai import OpenAI
 
+from loguru import logger
+
 # A local model can take minutes to load and answer on a slow PC
 OLLAMA_TIMEOUT = 600
+# Seconds between tries, free providers are often busy for a moment
+BUSY_WAITS = (1, 3, 6)
 
 
 class Storyteller:
@@ -17,28 +23,51 @@ class Storyteller:
 
     def _initialize_client(self, base_url: str, api_key: str) -> OpenAI:
         # Always pass the key, or an OPENAI_API_KEY on the PC gets sent to another site
-        return OpenAI(base_url=base_url, api_key=api_key)
+        # Its own retries can sleep for minutes and Stop can't cut in, _ask() does them
+        return OpenAI(base_url=base_url, api_key=api_key, max_retries=0)
 
     def tell(self, system_prompt: str, messages: List[Dict[str, str]], schema: Optional[Dict[str, Any]] = None) -> str:
         # No response_format, not every free provider takes it
-        response = self.client.chat.completions.create(
-            model=self.model,
-            messages=[{'role': 'system', 'content': system_prompt}, *messages],
-            extra_body=self.extra_body,
-        )
+        response = next(answer for answer in self._ask(system_prompt, messages) if answer)
         # Some free providers answer with no choices at all, the game treats it as empty
         self.cut_off = bool(response.choices) and response.choices[0].finish_reason == 'length'
         return response.choices[0].message.content if response.choices else ''
 
     def stream(self, system_prompt: str, messages: List[Dict[str, str]]) -> Iterator[str]:
         self.cut_off = False
-        # Closing it on Stop hangs up, so the provider stops writing too
-        with self.client.chat.completions.create(
+        for response in self._ask(system_prompt, messages, stream=True):
+            if response:
+                yield from self._read(response)
+            else:
+                yield ''
+
+    def _ask(self, system_prompt: str, messages: List[Dict[str, str]], **options: Any) -> Iterator[Any]:
+        for wait in BUSY_WAITS:
+            try:
+                response = self._request(system_prompt, messages, **options)
+            except openai.InternalServerError as e:
+                logger.error(f"Failed to get an answer, trying again in {wait} seconds: {e}")
+            else:
+                yield response
+                return
+            # Nothing yet, but Stop can cut in every second
+            yield None
+            for _ in range(wait):
+                time.sleep(1)
+                yield None
+        yield self._request(system_prompt, messages, **options)
+
+    def _request(self, system_prompt: str, messages: List[Dict[str, str]], **options: Any) -> Any:
+        return self.client.chat.completions.create(
             model=self.model,
             messages=[{'role': 'system', 'content': system_prompt}, *messages],
             extra_body=self.extra_body,
-            stream=True,
-        ) as response:
+            **options,
+        )
+
+    def _read(self, stream: Any) -> Iterator[str]:
+        # Closing it on Stop hangs up, so the provider stops writing too
+        with stream as response:
             for chunk in response:
                 # Some providers end with a chunk that has no choices, only the usage
                 if not chunk.choices:
