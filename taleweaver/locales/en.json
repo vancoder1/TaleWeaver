@@ -101,6 +101,7 @@
     "error_api_key": "The API key wasn't accepted. Put yours in Settings.",
     "error_ai_settings": "Pick a provider, a server address and a model first.",
     "error_address": "That server address doesn't look right. It starts with http:// or https://, and a YOUR_ part needs your own value.",
+    "address_broken": "The server address saved for {provider} doesn't look right, so the game runs on Ollama for now. Fix the address in Settings.",
     "error_ai_generation": "The game master couldn't answer. Please try again.",
     "error_story_name": "Use up to 50 letters, numbers, spaces and dashes for the story name.",
     "error_story_exists": "There's already a story with that name. Load it or pick another name.",
