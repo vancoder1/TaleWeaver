@@ -6,7 +6,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 import gradio as gr
 
-from taleweaver.game import OLLAMA, Game, GameError
+from taleweaver.game import OLLAMA, REPLY_OPTIONS, Game, GameError
 
 from loguru import logger
 
@@ -46,6 +46,8 @@ DIALOGUE = r'"[^"\n]+"|“[^”\n]+”|„[^“\n]+“|«[^»\n]+»|「[^」\n]+
 
 class LoadStopped(Exception):
     pass
+# Gradio turns an empty number box into 0 when it has no placeholder either
+NO_DEFAULT = ' '
 
 
 def _error_text(game: Game, e: Exception) -> str:
@@ -256,6 +258,9 @@ def build_ui(game: Game) -> gr.Blocks:
                 api_key = say(gr.Textbox(type='password'), label='api_key')
                 # Any other model can be typed in too, so the choices are the names themselves
                 model = say(gr.Dropdown(choices=[], allow_custom_value=True), label='model')
+                with gr.Row():
+                    temperature = say(gr.Number(step=0.1, placeholder=NO_DEFAULT), label='temperature', info='temperature_info')
+                    presence_penalty = say(gr.Number(step=0.1, placeholder=NO_DEFAULT), label='repetition', info='repetition_info')
                 system_prompt = say(gr.Textbox(lines=8, value=lambda: game.config.get('ai_settings.system_prompt')), label='system_prompt')
                 save_ai_button = say(gr.Button(variant='primary'), value='save_ai')
 
@@ -499,7 +504,9 @@ def build_ui(game: Game) -> gr.Blocks:
             # The key itself never goes to the browser, only whether there is one
             address, _, model_name = game.provider_settings(name)
             return (address, gr.Textbox(value='', placeholder=_key_placeholder(game, name)),
-                    gr.Dropdown(choices=game.models(name), value=model_name, info=game.model_description(name, model_name)))
+                    gr.Dropdown(choices=game.models(name), value=model_name, info=game.model_description(name, model_name)),
+                    *[gr.Number(value=game.reply_options(name).get(key), placeholder=str(game.reply_defaults(name).get(key, NO_DEFAULT)))
+                      for key in REPLY_OPTIONS])
 
         def list_models(name: str) -> Any:
             return gr.Dropdown(choices=game.all_models(name)) if name else gr.skip()
@@ -508,8 +515,8 @@ def build_ui(game: Game) -> gr.Blocks:
             return gr.Dropdown(info=game.model_description(name, model_name))
 
         @show_errors
-        def save_ai_settings(name: str, address: str, key: str, model_name: str, prompt: str) -> None:
-            game.save_ai_settings(name, address, key, model_name, prompt)
+        def save_ai_settings(name: str, address: str, key: str, model_name: str, prompt: str, *numbers: Optional[float]) -> None:
+            game.save_ai_settings(name, address, key, model_name, prompt, *numbers)
             gr.Info(game.text('ai_saved'))
 
         controls = [act_button, continue_button, stop_button, action]
@@ -573,21 +580,22 @@ def build_ui(game: Game) -> gr.Blocks:
         delete_character_button.click(ask_to_delete, None, [delete_character_button, confirm_delete_character_button], queue=False)
         confirm_delete_character_button.click(delete_character, characters, [characters, play_as])
         # Switching provider shows its saved address, key and model, saving picks it
-        provider.change(show_provider, provider, [base_url, api_key, model])
+        provider_boxes = [base_url, api_key, model, temperature, presence_penalty]
+        provider.change(show_provider, provider, provider_boxes)
         # Only while the settings are open, so loading the page doesn't ask any provider
         list_quietly = {'fn': list_models, 'inputs': provider, 'outputs': model, 'show_progress': 'hidden', 'trigger_mode': 'always_last'}
-        provider.input(show_provider, provider, [base_url, api_key, model], trigger_mode='always_last').then(**list_quietly)
+        provider.input(show_provider, provider, provider_boxes, trigger_mode='always_last').then(**list_quietly)
         settings_tab.select(**list_quietly)
         model.change(describe_model, [provider, model], model)
-        save_ai_button.click(save_ai_settings, [provider, base_url, api_key, model, system_prompt]).success(**list_quietly)
+        save_ai_button.click(save_ai_settings, [provider, base_url, api_key, model, system_prompt, temperature, presence_penalty]).success(**list_quietly)
         ui.load(lambda: game.config.get('ai_settings.provider'), None, provider)
         ui.load(show_stories, None, saved_stories)
         ui.load(show_characters, [characters, play_as], [characters, play_as])
         relabeled = [component for component, _ in translated] + [language, interface_language, story_title, chat, lore, idea]
         idea.input(use_idea, idea, [story_name, setting])
-        ui.load(show_language, None, relabeled).then(show_provider, provider, [base_url, api_key, model])
+        ui.load(show_language, None, relabeled).then(show_provider, provider, provider_boxes)
         # Only the player's own pick, a change from code would switch it back and forth
         interface_language.input(switch_language, interface_language, relabeled).then(
-            show_provider, provider, [base_url, api_key, model]).then(show_story, saved_stories, story_outputs).then(**list_quietly)
+            show_provider, provider, provider_boxes).then(show_story, saved_stories, story_outputs).then(**list_quietly)
 
     return ui

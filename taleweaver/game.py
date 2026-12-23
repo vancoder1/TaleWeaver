@@ -52,6 +52,9 @@ NO_SPACE_LANGUAGES = ('zh-CN', 'ja')
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
 # A whole imported book in one message would go to the game master every turn
 MAX_IMPORTED_MESSAGE = 4000
+# The two in Settings, both go from 0 to 2 everywhere
+REPLY_OPTIONS = ('temperature', 'presence_penalty')
+MAX_REPLY_OPTION = 2
 # What the AI reads of an imported chat at once, up to 6000 tokens in Russian
 MAX_PIECE_CHARS = 12000
 # A few minutes of reading, only the later part of a longer chat
@@ -118,10 +121,11 @@ class Game:
             if not self._has_address(OLLAMA):
                 base_url = self._default_address(OLLAMA)
             options = self._provider_setting(provider, 'options')
-            return OllamaStoryteller(base_url, model, options, self._provider_setting(provider, 'reply_tokens'))
+            reply_tokens = self._provider_setting(provider, 'reply_tokens')
+            return OllamaStoryteller(base_url, model, options, {'num_predict': reply_tokens, **self.reply_options(provider)})
         # Each model family turns its thinking off its own way, a model typed in Settings gets nothing
         extra_body = self._provider_setting(provider, 'extra_body').get(model, {})
-        return Storyteller(base_url, api_key, model, extra_body)
+        return Storyteller(base_url, api_key, model, extra_body, self.reply_options(provider))
 
     def _has_address(self, provider: str) -> bool:
         base_url = self._provider_setting(provider, 'base_url')
@@ -180,6 +184,18 @@ class Game:
     def provider_settings(self, provider: str) -> Tuple[str, str, str]:
         return (self._provider_setting(provider, 'base_url'), self._provider_setting(provider, 'api_key'),
                 self._provider_setting(provider, 'model'))
+
+    def reply_options(self, provider: str) -> Dict[str, float]:
+        options = {key: self._provider_setting(provider, key) for key in REPLY_OPTIONS}
+        # Some models refuse a penalty, so nothing goes along unless the player set it
+        return {key: value for key, value in options.items() if value is not None}
+
+    def reply_defaults(self, provider: str) -> Dict[str, float]:
+        # Online the model picks its own
+        if provider != OLLAMA:
+            return {}
+        options = self._provider_setting(provider, 'options')
+        return {key: options[key] for key in REPLY_OPTIONS if key in options}
 
     def has_key(self, provider: str) -> bool:
         api_key = self._provider_setting(provider, 'api_key')
@@ -520,7 +536,8 @@ class Game:
         delete_character(self._characters_dir(), name)
         logger.info(f"Deleted character {name}")
 
-    def save_ai_settings(self, provider: str, base_url: str, api_key: str, model: str, system_prompt: str) -> None:
+    def save_ai_settings(self, provider: str, base_url: str, api_key: str, model: str, system_prompt: str,
+                         temperature: Optional[float], presence_penalty: Optional[float]) -> None:
         # Empty until the page has loaded, or when the player cleared a box
         if provider not in self.providers() or not (base_url or '').strip() or not (model or '').strip():
             raise GameError(self.text('error_ai_settings'))
@@ -529,11 +546,15 @@ class Game:
         # The openai client won't even start without a key
         if provider != OLLAMA and not api_key.strip() and not self.has_key(provider):
             raise GameError(self.text('error_api_key'))
+        if any(value is not None and not 0 <= value <= MAX_REPLY_OPTION for value in (temperature, presence_penalty)):
+            raise GameError(self.text('error_options'))
         # Only what changed, so later defaults for the rest still reach the player
         changes = {
             'ai_settings.provider': provider,
             f'ai_settings.providers.{provider}.base_url': base_url.strip(),
             f'ai_settings.providers.{provider}.model': model.strip(),
+            f'ai_settings.providers.{provider}.temperature': temperature,
+            f'ai_settings.providers.{provider}.presence_penalty': presence_penalty,
             'ai_settings.system_prompt': system_prompt,
         }
         # The key box is never filled in, so an empty one keeps the saved key
@@ -596,7 +617,7 @@ class Game:
         except (openai.APIError, ValueError) as e:
             # ValueError when a line of the reply comes garbled and isn't JSON
             logger.error(f"Failed to get a reply from the AI: {e}")
-            raise GameError(self.text('error_ai_generation'))
+            raise GameError(self.text(_error_key(str(e).lower())))
         except requests.RequestException as e:
             logger.error(f"Failed to get a reply from Ollama: {e}")
             raise GameError(self.text('error_ollama'))
@@ -814,6 +835,15 @@ class Game:
 
     def _provider_setting(self, provider: str, key: str) -> Any:
         return self.config.get(f'ai_settings.providers.{provider}.{key}')
+
+
+def _error_key(problem: str) -> str:
+    # Google answers a wrong key like any other bad request
+    if 'api key not valid' in problem:
+        return 'error_api_key'
+    if 'penalty' in problem or 'temperature' in problem:
+        return 'error_options_refused'
+    return 'error_ai_generation'
 
 
 def _remove_old_exports() -> None:
