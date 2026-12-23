@@ -402,18 +402,21 @@ class Game:
     def load(self, name: str, language: str, track: Callable = iter) -> None:
         story = self._load_story(name)
         language_code = self._language_code(language)
+        # A save changed by hand can end on something else than the reply they belong to
+        if not all(lines and lines[-1]['role'] == 'assistant' for lines in (story.chat, story.messages)):
+            story.versions = []
+            story.version = 0
         story.character = story.character or self._old_story_character()
         if story.language != language_code:
             done = self.translated.setdefault(name, {})
             try:
-                lines = story.chat + [version['line'] for version in story.versions]
-                lines = [self._translate_message(message, story, language_code, done) for message in track(lines)]
+                chat = [self._translate_message(message, story, language_code, done) for message in track(story.chat)]
             except TRANSLATION_ERRORS as e:
                 # Half a translation would leave the story mixed, so keep it as it was
                 logger.error(f"Failed to translate story {name}: {e}")
                 raise GameError(self.text('error_translation'))
-            story.versions = [{**version, 'line': line} for version, line in zip(story.versions, lines[len(story.chat):])]
-            story.chat = lines[:len(story.chat)]
+            self._translate_versions(story, language_code, track, done)
+            story.chat = chat
             story.language = language_code
             # The backstory can be saved while a long story is translated
             story.character = self._load_story(name).character or story.character
@@ -421,6 +424,16 @@ class Game:
             del self.translated[name]
         self.story = story
         logger.info(f"Loaded story {name}")
+
+    def _translate_versions(self, story: Story, target: str, track: Callable, done: Dict[Tuple[str, str, str], str]) -> None:
+        try:
+            story.versions = [{**version, 'line': self._translate_message(version['line'], story, target, done)}
+                              for version in track(story.versions)]
+        except TRANSLATION_ERRORS as e:
+            # The story itself is translated, these are only the replies nobody picked
+            logger.error(f"Failed to translate the other versions of a reply in {story.name}: {e}")
+            story.versions = []
+            story.version = 0
 
     def act(self, text: str) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
@@ -433,14 +446,14 @@ class Game:
     def continue_story(self) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
         self._fold_old_messages()
+        if self._is_unanswered():
+            yield from self._reply(story.chat, story.messages[:-1], story.messages[-1]['content'], [])
+            return
         request = CONTINUE_PROMPT if story.chat else START_PROMPT
         yield from self._reply(story.chat, story.messages, request, [])
 
     def retry(self) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
-        if self._is_unanswered():
-            yield from self._reply(story.chat, story.messages[:-1], story.messages[-1]['content'], [])
-            return
         if len(story.messages) < 2:
             raise GameError(self.text('error_too_far_back'))
         # The same request again, without the reply it got
@@ -472,7 +485,9 @@ class Game:
         # Older turns are folded into the memory and can't be taken back out
         if len(story.messages) < 2:
             raise GameError(self.text('error_too_far_back'))
-        acted = len(story.chat) > 1 and story.chat[-2]['role'] == 'user'
+        # v1.0.0 asked to go on even after a line nobody answered, that line stays
+        asked = story.messages[-2]['content'] in (START_PROMPT, CONTINUE_PROMPT)
+        acted = len(story.chat) > 1 and story.chat[-2]['role'] == 'user' and not asked
         action = story.chat[-2]['content'] if acted else ''
         self._change(story, chat=story.chat[:-2] if acted else story.chat[:-1], messages=story.messages[:-2], versions=[], version=0)
         return action

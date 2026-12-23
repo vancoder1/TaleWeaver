@@ -559,7 +559,7 @@ def build_ui(game: Game) -> gr.Blocks:
         ]
         # Once more behind the reply, its last words can still arrive after Stop
         stop_button.click(stop, None, [chat, *controls], cancels=playing, queue=False).then(
-            lambda: _story_chat(game), None, chat, concurrency_id='story', show_progress='hidden')
+            lambda: (_story_chat(game), *show_versions()), None, [chat, *version_controls], concurrency_id='story', show_progress='hidden')
         # A turn does it in idle()
         update_versions = {'fn': show_versions, 'outputs': version_controls, 'queue': False}
         chat.undo(undo, action, [chat, action], concurrency_id='story').then(**update_versions)
