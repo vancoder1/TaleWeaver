@@ -35,7 +35,7 @@
     "recent_turns": "Últimos turnos",
     "context_size": "El próximo turno envía al narrador unos {size} tokens.",
     "context_of_limit": "El próximo turno envía al narrador unos {size} de los {limit} tokens que puede leer.",
-    "context_full": "Es demasiado y una parte se recortará. Acorta la ambientación, el trasfondo, la nota o las notas del mundo.",
+    "context_full": "Es demasiado y una parte se recortará. Acorta la ambientación, el trasfondo, la nota, los hechos o los capítulos.",
     "memory_saved": "Memoria guardada.",
     "lore_added": "Se añadieron {count} notas del mundo.",
 

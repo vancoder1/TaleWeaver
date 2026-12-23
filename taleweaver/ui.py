@@ -115,16 +115,24 @@ def _memory_texts(game: Game) -> Tuple[str, str, str]:
     return note, '\n'.join(facts), '\n\n'.join(chapters)
 
 
+def _number(value: int) -> str:
+    # A comma would be a decimal point in half of the languages
+    return f"{value:,}".replace(',', '\u202f')
+
+
 def _context_text(game: Game) -> str:
     if not game.story:
         return ''
     sizes = game.context_sizes()
     size = sum(sizes.values())
     limit = game.context_limit()
-    words = game.text('context_of_limit', size=f"{size:,}", limit=f"{limit:,}") if limit else game.text('context_size', size=f"{size:,}")
-    if limit and size > limit - game.config.get('ai_settings.providers.Ollama.reply_tokens'):
+    if limit:
+        words = game.text('context_of_limit', size=_number(size), limit=_number(limit))
+    else:
+        words = game.text('context_size', size=_number(size))
+    if limit and size > limit:
         words = f"{words} **{game.text('context_full')}**"
-    parts = ' · '.join(f"{game.text(key)} {part:,}" for key, part in sizes.items() if part)
+    parts = ' · '.join(f"{game.text(key)} {_number(part)}" for key, part in sizes.items() if part)
     return f"{words}\n\n{parts}"
 
 

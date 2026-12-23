@@ -35,7 +35,7 @@
     "recent_turns": "Ultimi turni",
     "context_size": "Il prossimo turno invia al master circa {size} token.",
     "context_of_limit": "Il prossimo turno invia al master circa {size} dei {limit} token che può leggere.",
-    "context_full": "È troppo e una parte verrà tagliata. Accorcia l'ambientazione, il background, la nota o gli appunti del mondo.",
+    "context_full": "È troppo e una parte verrà tagliata. Accorcia l'ambientazione, il background, la nota, i fatti o i capitoli.",
     "memory_saved": "Memoria salvata.",
     "lore_added": "Aggiunti {count} appunti del mondo.",
 

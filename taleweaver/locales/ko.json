@@ -35,7 +35,7 @@
     "recent_turns": "최근 턴",
     "context_size": "다음 턴에 게임 마스터에게 약 {size} 토큰을 보내요.",
     "context_of_limit": "다음 턴에 게임 마스터에게 약 {size} 토큰을 보내요. 최대 {limit} 토큰까지 읽을 수 있어요.",
-    "context_full": "너무 많아서 일부가 잘려요. 배경, 배경 이야기, 메모나 세계 노트를 줄여 주세요.",
+    "context_full": "너무 많아서 일부가 잘려요. 배경, 배경 이야기, 메모, 사실이나 챕터를 줄여 주세요.",
     "memory_saved": "기억을 저장했어요.",
     "lore_added": "세계 노트 {count}개를 추가했어요.",
 

@@ -35,7 +35,7 @@
     "recent_turns": "最近的回合",
     "context_size": "下一回合会向游戏主持人发送约 {size} 个 token。",
     "context_of_limit": "下一回合会向游戏主持人发送约 {size} 个 token，它最多能读 {limit} 个。",
-    "context_full": "内容太多，一部分会被截掉。请缩短背景设定、背景故事、备注或世界设定。",
+    "context_full": "内容太多，一部分会被截掉。请缩短背景设定、背景故事、备注、故事要点或章节。",
     "memory_saved": "记忆已保存。",
     "lore_added": "已添加 {count} 条世界设定。",
 

@@ -35,7 +35,7 @@
     "recent_turns": "Letzte Züge",
     "context_size": "Der nächste Zug schickt dem Spielleiter etwa {size} Tokens.",
     "context_of_limit": "Der nächste Zug schickt dem Spielleiter etwa {size} von {limit} Tokens, die er lesen kann.",
-    "context_full": "Das ist zu viel, ein Teil wird abgeschnitten. Kürze den Schauplatz, den Hintergrund, die Notiz oder die Weltnotizen.",
+    "context_full": "Das ist zu viel, ein Teil wird abgeschnitten. Kürze den Schauplatz, den Hintergrund, die Notiz, die Fakten oder die Kapitel.",
     "memory_saved": "Gedächtnis gespeichert.",
     "lore_added": "{count} Weltnotizen hinzugefügt.",
 

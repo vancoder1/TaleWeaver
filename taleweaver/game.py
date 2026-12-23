@@ -747,7 +747,10 @@ class Game:
 
     def context_sizes(self) -> Dict[str, int]:
         story = self._current_story()
-        messages = story.messages + [{'role': 'user', 'content': CONTINUE_PROMPT}]
+        recent = self.config.get('ai_settings.recent_messages')
+        # The next turn folds the older ones into the memory first
+        turns = story.messages[-recent:] if len(story.messages) >= recent * 2 else story.messages
+        messages = turns if self._is_unanswered() else turns + [{'role': 'user', 'content': CONTINUE_PROMPT}]
         sent = [self._system_prompt(messages, story.chat)] + [message['content'] for message in self._with_reminder(messages)]
         sizes = {
             'setting': _rough_tokens(story.setting),
@@ -755,14 +758,17 @@ class Game:
             'lore_label': _rough_tokens(self._world_notes(messages, story.chat)),
             'facts_label': _rough_tokens('\n'.join(story.facts)),
             'chapters_label': _rough_tokens('\n'.join(story.chapters)),
-            'recent_turns': sum(_rough_tokens(message['content']) for message in story.messages),
+            'recent_turns': sum(_rough_tokens(message['content']) for message in turns),
             'note_label': _rough_tokens(story.note),
         }
         return {**sizes, 'system_prompt': sum(_rough_tokens(text) for text in sent) - sum(sizes.values())}
 
     def context_limit(self) -> Optional[int]:
         # Online providers don't say, and theirs are much bigger
-        return self.storyteller.options.get('num_ctx') if isinstance(self.storyteller, OllamaStoryteller) else None
+        if not isinstance(self.storyteller, OllamaStoryteller) or 'num_ctx' not in self.storyteller.options:
+            return None
+        # The reply has to fit in there too
+        return self.storyteller.options['num_ctx'] - self.storyteller.reply_options['num_predict']
 
     def _world_notes(self, messages: List[Dict[str, str]], chat: List[Dict[str, str]]) -> str:
         # The chat has the player's words as they typed them, Begin and Continue aren't the story
@@ -1039,9 +1045,10 @@ def _is_original(original: Any) -> bool:
 
 
 def _rough_tokens(text: str) -> int:
-    # Other alphabets take about twice as many
+    # Other alphabets take about twice as many, Chinese and the like one per letter
     plain = len(text.encode('ascii', 'ignore'))
-    return plain // 4 + (len(text) - plain) // 2
+    wide = sum(letter > '\u2e80' for letter in text)
+    return plain // 4 + (len(text) - plain - wide) // 2 + wide
 
 
 def _clean_name(name: str) -> str:
