@@ -20,8 +20,8 @@ def main() -> None:
     setup_logging()
     logger.info('TaleWeaver starting...')
     game = Game(Config())
-    # Gradio copies every download and picture, by default to a folder all users can read
-    os.environ.setdefault('GRADIO_TEMP_DIR', game.export_dir.name)
+    # Gradio's copies stay private too, in their own folder or exports with one name mix up
+    os.environ.setdefault('GRADIO_TEMP_DIR', os.path.join(game.export_dir.name, 'gradio'))
     build_ui(game).launch(inbrowser=True)
 
 
