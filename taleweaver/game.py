@@ -2,6 +2,7 @@ import glob
 import inspect
 import json
 import os
+import random
 import re
 import shutil
 import tempfile
@@ -28,6 +29,8 @@ from loguru import logger
 START_PROMPT = 'Begin the story: tell the main character, as "you", where they are and what is going on around them.'
 CONTINUE_PROMPT = 'Continue the story with what the world and the other characters do next.'
 QUESTION_PREFIX = 'ai,'
+# What a d20 means for the action, by the highest roll that still gets it
+ROLLS = {1: 'fails badly and makes things worse', 7: 'fails', 12: 'only works in part or at a cost', 19: 'works', 20: 'works better than hoped'}
 OLLAMA = 'Ollama'
 # deep-translator has no timeout of its own and can hang on a bad connection
 TRANSLATION_TIMEOUT = 20
@@ -147,6 +150,9 @@ class Game:
     def set_interface_language(self, code: str) -> None:
         if code in self.config.get('game_options.languages').values() and code != self.config.get('game_options.interface_language'):
             self.config.set('game_options.interface_language', code)
+
+    def set_roll_dice(self, roll: bool) -> None:
+        self.config.set('game_options.roll_dice', roll)
 
     def use_browser_language(self, accept_language: str) -> None:
         # Only on the first visit, after that it's the player's pick
@@ -711,7 +717,7 @@ class Game:
               chat: List[Dict[str, str]]) -> Iterator[str]:
         reply = ''
         system_prompt = self._system_prompt(messages, chat)
-        messages = self._with_reminder(messages)
+        messages = self._with_reminder(messages, random.randint(1, 20))
         try:
             for piece in storyteller.stream(system_prompt, messages):
                 reply += piece
@@ -801,7 +807,7 @@ class Game:
                 f"{story_memory(story.facts, story.chapters)}\n\n"
                 f"{self.config.get('ai_settings.system_prompt')}")
 
-    def _with_reminder(self, messages: List[Dict[str, str]]) -> List[Dict[str, str]]:
+    def _with_reminder(self, messages: List[Dict[str, str]], roll: int = 1) -> List[Dict[str, str]]:
         request = messages[-1]['content']
         # A question to the game master gets a plain answer, not the story rules
         if request.lstrip().lower().startswith(QUESTION_PREFIX):
@@ -811,6 +817,10 @@ class Game:
         reminder = self.config.get('ai_settings.turn_reminder').replace('{name}', story.character['name'])
         if story.note:
             reminder = f"[{story.note}]\n{reminder}"
+        if self.config.get('game_options.roll_dice') and request not in (START_PROMPT, CONTINUE_PROMPT):
+            result = next(result for highest, result in ROLLS.items() if roll <= highest)
+            dice = self.config.get('ai_settings.dice_prompt').replace('{result}', result).replace('{name}', story.character['name'])
+            reminder = f"{dice}\n{reminder}"
         # Only sent, never saved, or the memory would fold it into the story
         return messages[:-1] + [{'role': 'user', 'content': f"{request}\n{reminder}"}]
 

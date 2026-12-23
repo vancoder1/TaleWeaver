@@ -96,6 +96,8 @@
     "character_saved": "Saved {name}.",
 
     "interface_language": "Interface language",
+    "roll_dice": "Roll dice for risky actions",
+    "roll_dice_info": "A roll decides if something risky or hard works. The game master decides what counts as risky.",
     "provider": "Provider",
     "server_address": "Server address",
     "api_key": "API key",

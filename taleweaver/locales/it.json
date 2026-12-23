@@ -96,6 +96,8 @@
     "character_saved": "{name} salvato.",
 
     "interface_language": "Lingua dell'interfaccia",
+    "roll_dice": "Tira i dadi per le azioni rischiose",
+    "roll_dice_info": "Un tiro decide se qualcosa di rischioso o difficile riesce. Il master decide cosa è rischioso.",
     "provider": "Provider",
     "server_address": "Indirizzo del server",
     "api_key": "Chiave API",

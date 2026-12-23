@@ -96,6 +96,8 @@
     "character_saved": "{name} gespeichert.",
 
     "interface_language": "Sprache der Oberfläche",
+    "roll_dice": "Bei riskanten Aktionen würfeln",
+    "roll_dice_info": "Ein Wurf entscheidet, ob etwas Riskantes oder Schwieriges gelingt. Was riskant ist, entscheidet der Spielleiter.",
     "provider": "Anbieter",
     "server_address": "Serveradresse",
     "api_key": "API-Schlüssel",

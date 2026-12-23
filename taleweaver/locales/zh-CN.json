@@ -96,6 +96,8 @@
     "character_saved": "已保存 {name}。",
 
     "interface_language": "界面语言",
+    "roll_dice": "冒险行动掷骰子",
+    "roll_dice_info": "冒险或困难的行动能否成功由掷骰决定。什么算冒险由游戏主持人判断。",
     "provider": "服务商",
     "server_address": "服务器地址",
     "api_key": "API 密钥",

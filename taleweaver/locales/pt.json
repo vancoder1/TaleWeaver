@@ -96,6 +96,8 @@
     "character_saved": "Salvo: {name}.",
 
     "interface_language": "Idioma da interface",
+    "roll_dice": "Rolar dados em ações arriscadas",
+    "roll_dice_info": "Uma rolagem decide se algo arriscado ou difícil dá certo. O narrador decide o que é arriscado.",
     "provider": "Provedor",
     "server_address": "Endereço do servidor",
     "api_key": "Chave de API",

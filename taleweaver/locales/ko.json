@@ -96,6 +96,8 @@
     "character_saved": "{name}을(를) 저장했어요.",
 
     "interface_language": "화면 언어",
+    "roll_dice": "위험한 행동에 주사위 굴리기",
+    "roll_dice_info": "위험하거나 어려운 일이 성공할지는 주사위로 정해요. 무엇이 위험한지는 게임 마스터가 판단해요.",
     "provider": "제공업체",
     "server_address": "서버 주소",
     "api_key": "API 키",
