@@ -1,3 +1,4 @@
+import glob
 import inspect
 import json
 import os
@@ -5,6 +6,7 @@ import re
 import shutil
 import tempfile
 import threading
+import time
 from dataclasses import asdict, replace
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 
@@ -43,6 +45,9 @@ NO_SPACE_LANGUAGES = ('zh-CN', 'ja')
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
 # A whole imported book in one message would go to the game master every turn
 MAX_IMPORTED_MESSAGE = 4000
+EXPORT_PREFIX = 'taleweaver_exports_'
+# Old enough that no open TaleWeaver still uses it
+OLD_EXPORT_SECONDS = 24 * 3600
 ROLES = ('user', 'assistant')
 # Up to the last full sentence, with the quotes or bold that close it
 FULL_SENTENCES = re.compile(r'.*[.!?…]["”’*_)\]]*(?=\s|$)', re.DOTALL)
@@ -57,10 +62,14 @@ class Game:
         self.config = config
         self.story: Optional[Story] = None
         self.texts = Texts()
-        # Only this user can read it, Ctrl+C removes it
-        self.export_dir = tempfile.TemporaryDirectory(prefix='taleweaver_', ignore_cleanup_errors=True)
+        self.export_dir = self._initialize_export_dir()
         self.storyteller = self._initialize_storyteller()
         self._add_first_character()
+
+    def _initialize_export_dir(self) -> tempfile.TemporaryDirectory:
+        _remove_old_exports()
+        # Only this user can read it
+        return tempfile.TemporaryDirectory(prefix=EXPORT_PREFIX, ignore_cleanup_errors=True)
 
     def _add_first_character(self) -> None:
         # Before the character list there was one character in the settings
@@ -79,6 +88,10 @@ class Game:
             self.config.settings['ai_settings'].pop('provider')
         provider = self.config.get('ai_settings.provider')
         base_url, api_key, model = self.provider_settings(provider)
+        if not _is_address(base_url):
+            # A typo in the port would stop the game at every start, Settings still shows it
+            logger.error(f"Failed to use the server address of {provider}, using the default one")
+            base_url = self.config.defaults['ai_settings']['providers'][provider]['base_url']
         if provider == OLLAMA:
             options = self._provider_setting(provider, 'options')
             return OllamaStoryteller(base_url, model, options, self._provider_setting(provider, 'reply_tokens'))
@@ -660,6 +673,18 @@ class Game:
 
     def _provider_setting(self, provider: str, key: str) -> Any:
         return self.config.get(f'ai_settings.providers.{provider}.{key}')
+
+
+def _remove_old_exports() -> None:
+    # Closing the window leaves the folder behind, only Ctrl+C removes it
+    for folder in glob.glob(os.path.join(glob.escape(tempfile.gettempdir()), f"{EXPORT_PREFIX}*")):
+        try:
+            old = time.time() - os.path.getmtime(folder) > OLD_EXPORT_SECONDS
+        except FileNotFoundError:
+            # Another TaleWeaver just closed and took its own away
+            continue
+        if old:
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 def _is_address(address: str) -> bool:
