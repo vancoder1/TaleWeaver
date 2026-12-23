@@ -6,6 +6,8 @@ from openai import OpenAI
 
 # A local model can take minutes to load and answer on a slow PC
 OLLAMA_TIMEOUT = 600
+# Free providers are often busy for a few seconds, this waits up to 15
+PROVIDER_RETRIES = 5
 
 
 class Storyteller:
@@ -17,7 +19,7 @@ class Storyteller:
 
     def _initialize_client(self, base_url: str, api_key: str) -> OpenAI:
         # Always pass the key, or an OPENAI_API_KEY on the PC gets sent to another site
-        return OpenAI(base_url=base_url, api_key=api_key)
+        return OpenAI(base_url=base_url, api_key=api_key, max_retries=PROVIDER_RETRIES)
 
     def tell(self, system_prompt: str, messages: List[Dict[str, str]], schema: Optional[Dict[str, Any]] = None) -> str:
         # No response_format, not every free provider takes it
