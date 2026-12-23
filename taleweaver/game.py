@@ -38,6 +38,8 @@ TRANSLATION_ERRORS = (*GOOGLE_ERRORS, NotValidLength, UnicodeError, LanguageNotS
 GOOGLE_PAUSE = 10 * 60
 # A slow PC can take minutes to load the model and translate
 MODEL_TIMEOUT = 5 * 60
+# Enough to tell who they are, an imported card can be a few pages and goes along with every line
+MAX_HERO_CHARS = 500
 # Google's address takes about 9 KB, a byte is at most 3 characters in it
 TRANSLATION_PIECE_BYTES = 2700
 # 65 to 135 KB, more is a whole book that would take minutes of requests
@@ -325,7 +327,7 @@ class Game:
         if story.language != language_code:
             done = self.translated.setdefault(name, {})
             try:
-                story.chat = [self._translate_message(message, story.language, language_code, done) for message in track(story.chat)]
+                story.chat = [self._translate_message(message, story, language_code, done) for message in track(story.chat)]
             except TRANSLATION_ERRORS as e:
                 # Half a translation would leave the story mixed, so keep it as it was
                 logger.error(f"Failed to translate story {name}: {e}")
@@ -493,7 +495,7 @@ class Game:
             yield chat + [{'role': 'assistant', 'content': reply}] if reply and story.language == 'en' else chat
         if storyteller.cut_off:
             reply = _trim_unfinished(reply)
-        line = self._reply_line(reply, story.language)
+        line = self._reply_line(reply, story)
         if story.language != 'en':
             # Stop can cut in here too, translating takes a while
             yield chat
@@ -501,16 +503,16 @@ class Game:
         self._change(story, chat=chat + [line], messages=messages + [{'role': 'assistant', 'content': reply}])
         yield story.chat
 
-    def _reply_line(self, reply: str, language: str) -> Dict[str, Any]:
+    def _reply_line(self, reply: str, story: Story) -> Dict[str, Any]:
         line = {'role': 'assistant', 'content': reply}
-        if language == 'en':
+        if story.language == 'en':
             return line
         original = {'language': 'en', 'content': reply}
         try:
-            translated = self._translate_or_raise(reply, 'en', language)
+            translated = self._translate_or_raise(reply, 'en', story.language, story.character)
         except TRANSLATION_ERRORS as e:
             # In English for now, a Load into another language and back translates it
-            logger.error(f"Failed to translate a reply to {language}: {e}")
+            logger.error(f"Failed to translate a reply to {story.language}: {e}")
             return {**line, 'original': original}
         # The same text back is a reply already written in the player's language
         return line if translated == reply else {**line, 'content': translated, 'original': original}
@@ -605,7 +607,7 @@ class Game:
 
     def _translate(self, text: str, source: str, target: str) -> str:
         try:
-            return self._translate_or_raise(text, source, target)
+            return self._translate_or_raise(text, source, target, self._current_story().character)
         except TRANSLATION_ERRORS as e:
             logger.error(f"Failed to translate from {source} to {target}: {e}")
             return text
@@ -613,7 +615,7 @@ class Game:
     def _translate_with_google(self, text: str, source: str, target: str) -> Optional[str]:
         return GoogleTranslator(source=source, target=target).translate(text)
 
-    def _translate_or_raise(self, text: str, source: str, target: str) -> str:
+    def _translate_or_raise(self, text: str, source: str, target: str, hero: Dict[str, str]) -> str:
         if source == target:
             return text
         translated = ''
@@ -621,19 +623,19 @@ class Game:
             # A cut after 。 leaves no space, but an English translation needs one
             if translated and not translated[-1].isspace() and target not in NO_SPACE_LANGUAGES:
                 translated += ' '
-            translated += self._translate_piece(piece, source, target)
+            translated += self._translate_piece(piece, source, target, hero)
         return translated
 
-    def _translate_piece(self, piece: str, source: str, target: str) -> str:
+    def _translate_piece(self, piece: str, source: str, target: str, hero: Dict[str, str]) -> str:
         words = piece.strip()
         if not words:
             return piece
-        translated = self._translate_words(words, source, target)
+        translated = self._translate_words(words, source, target, hero)
         # Google drops the line breaks around it, they keep the paragraphs apart
         return piece[:len(piece) - len(piece.lstrip())] + translated + piece[len(piece.rstrip()):]
 
-    def _translate_words(self, words: str, source: str, target: str) -> str:
-        ways = [lambda: self._ask_google(words, source, target), lambda: self._translate_with_model(words, target)]
+    def _translate_words(self, words: str, source: str, target: str, hero: Dict[str, str]) -> str:
+        ways = [lambda: self._ask_google(words, source, target), lambda: self._translate_with_model(words, target, hero)]
         if time.monotonic() < self.google_retry_at:
             ways.reverse()
         try:
@@ -652,9 +654,12 @@ class Game:
         self.google_retry_at = 0
         return translated
 
-    def _translate_with_model(self, words: str, target: str) -> str:
+    def _translate_with_model(self, words: str, target: str, hero: Dict[str, str]) -> str:
         language = next((name for name, code in self.config.get('game_options.languages').items() if code == target), target)
         prompt = self.config.get('ai_settings.translate_prompt').replace('{language}', language)
+        # Empty in saves from before characters
+        if hero:
+            prompt = f"Main character: {hero['name']}. {hero['backstory'][:MAX_HERO_CHARS]}\n\n{prompt}"
         storyteller = self.storyteller
         try:
             translated = _call_with_timeout(lambda: storyteller.tell(prompt, [{'role': 'user', 'content': words}]), MODEL_TIMEOUT)
@@ -665,14 +670,14 @@ class Game:
             raise TranslationNotFound('The model sent back nothing or only a part')
         return translated.strip()
 
-    def _translate_message(self, message: Dict[str, Any], source: str, target: str, done: Dict[Tuple[str, str, str], str]) -> Dict[str, Any]:
+    def _translate_message(self, message: Dict[str, Any], story: Story, target: str, done: Dict[Tuple[str, str, str], str]) -> Dict[str, Any]:
         # Each machine translation loses a little, so it's always made from the original
-        original = message.get('original') or {'language': source, 'content': message['content']}
+        original = message.get('original') or {'language': story.language, 'content': message['content']}
         if original['language'] == target:
             return {'role': message['role'], 'content': original['content']}
         line = (original['content'], original['language'], target)
         if line not in done:
-            done[line] = self._translate_or_raise(*line)
+            done[line] = self._translate_or_raise(*line, story.character)
         return {'role': message['role'], 'content': done[line], 'original': original}
 
     def _load_story(self, name: str) -> Story:
