@@ -132,6 +132,7 @@
     "error_import_lore": "Non ci sono appunti del mondo in questo file. Accetta World Info di SillyTavern, i lorebook di NovelAI, le story card di AI Dungeon e le schede personaggio con lorebook.",
     "error_import_character": "Questo file non è una scheda personaggio. Accetta schede PNG, JSON e CHARX.",
     "error_no_story": "Prima inizia o carica una storia.",
+    "error_other_story": "Ora è aperta un'altra storia, forse da un'altra scheda del browser. Non è stato cambiato nulla e questa pagina ora mostra quella storia.",
     "error_memory_changed": "La storia è andata avanti da quando hai aperto questa scheda, quindi non è stato cambiato nulla. Copia ciò che hai scritto, apri un'altra scheda e torna qui per vedere la nuova memoria.",
     "error_too_far_back": "Più indietro di così Riprova e Annulla non vanno: la parte più vecchia è già nella memoria del master.",
     "error_character_name": "Per il nome del personaggio usa fino a 50 tra lettere, numeri, spazi e trattini.",

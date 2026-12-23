@@ -59,18 +59,29 @@ def _error_text(game: Game, e: Exception) -> str:
     return game.text('error_file', problem=str(e))
 
 
-def _play(game: Game, turn: Iterator[List[Any]], acted: bool = False) -> Iterator[Any]:
-    shown = gr.skip()
+def _check_story(game: Game, shown: str) -> None:
+    # Another one was loaded in another browser tab, a change meant for the one on the page would land in it
+    if not _is_open(game, shown):
+        raise GameError(game.text('error_other_story'))
+
+
+def _is_open(game: Game, shown: str) -> bool:
+    return shown.partition('\n')[0] == (game.story.name if game.story else '')
+
+
+def _play(game: Game, turn: Iterator[List[Any]], shown: str, acted: bool = False) -> Iterator[Any]:
+    messages = gr.skip()
     try:
+        _check_story(game, shown)
         for chat in turn:
-            shown = _with_setting(game, chat)
-            yield shown, gr.skip()
+            messages = _with_setting(game, chat)
+            yield messages, gr.skip()
     except (GameError, OSError) as e:
         yield _story_chat(game), gr.skip()
         raise gr.Error(_error_text(game, e))
     # Only now, so after Stop or an error the action is still there to send again
     if acted:
-        yield shown, ''
+        yield messages, ''
 
 
 def _story_title(game: Game) -> str:
@@ -137,15 +148,14 @@ def _context_text(game: Game) -> str:
     return f"{words}\n\n{parts}"
 
 
-def _check_memory(game: Game, shown: Optional[Tuple[str, str, str]]) -> None:
+def _check_memory(game: Game, shown: Optional[Tuple[str, str]]) -> None:
     # A turn or a story loaded in another browser tab would be overwritten with old memory
     if game.story and shown != _memory_version(game):
         raise GameError(game.text('error_memory_changed'))
 
 
-def _memory_version(game: Game) -> Tuple[str, str, str]:
-    _, facts, chapters = _memory_texts(game)
-    return game.story.name, facts, chapters
+def _memory_version(game: Game) -> Tuple[str, str]:
+    return game.story.name, str(game.memory())
 
 
 def _lore_rows(lore: List[Dict[str, Any]]) -> List[List[str]]:
@@ -250,33 +260,41 @@ class Page:
                 self._say(gr.Markdown(elem_id='facts-hint'), value='story_facts_hint')
                 self.story_facts = self._say(gr.Textbox(show_label=False, container=False, lines=4, max_lines=12), label='facts_label')
 
-    def act(self, text: str) -> Any:
+    def act(self, text: str, shown: str) -> Any:
         if not text.strip():
             yield gr.skip(), gr.skip()
             return
-        yield from _play(self.game, self.game.act(text), True)
+        yield from _play(self.game, self.game.act(text), shown, True)
 
-    def act_or_continue(self, text: str) -> Any:
+    def act_or_continue(self, text: str, shown: str) -> Any:
         # Enter on an empty line continues, like in AI Dungeon
         if not text.strip():
-            yield from self.continue_story()
+            yield from self.continue_story(shown)
             return
-        yield from self.act(text)
+        yield from self.act(text, shown)
 
-    def continue_story(self) -> Any:
-        yield from _play(self.game, self.game.continue_story())
+    def continue_story(self, shown: str) -> Any:
+        yield from _play(self.game, self.game.continue_story(), shown)
 
-    def retry(self) -> Any:
-        yield from _play(self.game, self.game.retry())
+    def begin(self) -> Any:
+        # The page still names the story before this one
+        yield from self.continue_story(self.game.story.name)
+
+    def retry(self, shown: str) -> Any:
+        yield from _play(self.game, self.game.retry(), shown)
 
     def busy(self) -> Any:
         # The box too, or Enter would queue a turn that Stop can't reach
         return (gr.Button(visible=False), gr.Button(interactive=False), gr.Button(visible=True), gr.Textbox(interactive=False),
-                gr.skip(), gr.Button(interactive=False), gr.skip(), gr.Button(interactive=False), gr.skip(), gr.Textbox(interactive=False), gr.skip())
+                gr.skip(), gr.Button(interactive=False), gr.skip(), gr.Button(interactive=False), gr.skip(), gr.Textbox(interactive=False),
+                gr.skip(), gr.skip())
 
     def idle(self, facts_ready: bool = True) -> Any:
         return (gr.Button(visible=True), gr.Button(interactive=True), gr.Button(visible=False), gr.Textbox(interactive=True),
                 *self.show_versions(), *self.show_facts(interactive=facts_ready))
+
+    def played(self, shown: str) -> Any:
+        return self._chat_if_other(shown), *self.idle()
 
     def stop(self, request: gr.Request) -> Any:
         reading_again = self.branches.pop(request.session_hash, None)
@@ -288,13 +306,15 @@ class Page:
         return _story_chat(self.game), *self.idle(facts_ready=False), gr.skip(), gr.skip(), gr.skip()
 
     @_show_errors
-    def undo(self, draft: str) -> Any:
+    def undo(self, draft: str, shown: str) -> Any:
+        _check_story(self.game, shown)
         undone = self.game.undo()
         # Back in the box to fix and send again, unless a new action is typed there
         return _with_setting(self.game, self.game.story.chat), undone if undone and not draft.strip() else gr.skip()
 
     @_show_errors
-    def edit(self, data: gr.EditData) -> Any:
+    def edit(self, shown: str, data: gr.EditData) -> Any:
+        _check_story(self.game, shown)
         if data.index == 0:
             self.game.edit_setting(data.value)
         elif self.game.story.chat[data.index - 1]['role'] == 'assistant':
@@ -310,28 +330,34 @@ class Page:
                 gr.Button(interactive=shown < count - 1))
 
     @_show_errors
-    def earlier_version(self) -> Any:
+    def earlier_version(self, shown: str) -> Any:
+        _check_story(self.game, shown)
         self.game.switch_version(-1)
         return _story_chat(self.game), *self.show_versions()
 
     @_show_errors
-    def later_version(self) -> Any:
+    def later_version(self, shown: str) -> Any:
+        _check_story(self.game, shown)
         self.game.switch_version(1)
         return _story_chat(self.game), *self.show_versions()
 
     def show_facts(self, **props: Any) -> Any:
         text = '\n'.join(self.game.facts_hero_first()) if self.game.story else ''
         shown = f"{self.game.story.name}\n{text}" if self.game.story else ''
-        return gr.Accordion(visible=bool(self.game.story)), gr.Textbox(value=text, **props), shown
+        return gr.Accordion(visible=bool(self.game.story)), gr.Textbox(value=text, **props), shown, _story_title(self.game)
 
-    def show_other_facts(self, shown: str) -> Any:
+    def show_other_story(self, shown: str) -> Any:
         # Renamed, or another story was loaded in another browser tab
-        if shown.partition('\n')[0] == (self.game.story.name if self.game.story else ''):
-            return gr.skip(), gr.skip(), gr.skip()
-        return self.show_facts()
+        if _is_open(self.game, shown):
+            return [gr.skip()] * 9
+        return self.show_below_story(shown)
 
-    def show_below_story(self) -> Any:
-        return *self.show_versions(), *self.show_facts()
+    def show_below_story(self, shown: str) -> Any:
+        return self._chat_if_other(shown), *self.show_versions(), *self.show_facts()
+
+    def _chat_if_other(self, shown: str) -> Any:
+        # Goes with the story's name, or an old chat would pass for the open story
+        return gr.skip() if _is_open(self.game, shown) else _story_chat(self.game)
 
     @_show_errors
     def save_facts(self, text: str, shown: str) -> Any:
@@ -356,13 +382,14 @@ class Page:
         return data.index - 1, *self.busy(), gr.Tab(interactive=False), gr.Button(interactive=False), gr.Button(interactive=False)
 
     @_show_errors
-    def branch(self, index: int, request: gr.Request, progress: gr.Progress = gr.Progress()) -> Any:
+    def branch(self, index: int, shown: str, request: gr.Request, progress: gr.Progress = gr.Progress()) -> Any:
         stop_reading_again = self.branches.get(request.session_hash)
         if not stop_reading_again:
             return gr.skip(), gr.skip()
         old_name = self.game.story.name if self.game.story else ''
         track = functools.partial(progress.tqdm, desc=self.game.text('reading'), unit='')
         try:
+            _check_story(self.game, shown)
             whole = self.game.branch(index, track, stop_reading_again.is_set)
         finally:
             if self.branches.get(request.session_hash) is stop_reading_again:
@@ -373,59 +400,62 @@ class Page:
             gr.Warning(self.game.text('branched_partly', name=self.game.story.name))
         return _story_chat(self.game), _story_title(self.game)
 
-    def branched(self) -> Any:
-        return *self.idle(), gr.Tab(interactive=True), gr.Button(interactive=True), gr.Button(interactive=True)
+    def branched(self, shown: str) -> Any:
+        return *self.played(shown), gr.Tab(interactive=True), gr.Button(interactive=True), gr.Button(interactive=True)
 
     def _connect_story(self) -> None:
         version_controls = [self.versions, self.earlier_button, self.version_count, self.later_button]
         # The story's name, then its facts, a State would be read too late
-        shown_facts = gr.Textbox(visible=False)
-        self.facts_controls = [self.facts_panel, self.story_facts, shown_facts]
-        below_story = [*version_controls, *self.facts_controls]
+        shown_facts = gr.Textbox(value='', visible=False)
+        below_story = [*version_controls, self.facts_panel, self.story_facts, shown_facts, self.story_title]
         controls = [self.act_button, self.continue_button, self.stop_button, self.action, *below_story]
+        catch_up = {'fn': self.show_other_story, 'inputs': shown_facts, 'outputs': [self.chat, *below_story], 'queue': False}
 
         def play(trigger: Callable, callback: Callable, inputs: Any) -> Any:
             # One story is played at a time, so these never run side by side
             event = trigger(self.busy, None, controls, queue=False).then(callback, inputs, [self.chat, self.action], concurrency_id='story')
-            event.then(self.idle, None, controls, queue=False)
+            event.then(self.played, shown_facts, [self.chat, *controls], queue=False)
             return event
 
         start_event = self.start_button.click(
             self.start, [self.story_name, self.setting, self.language, self.play_as], [self.chat, self.story_title, self.tabs],
             concurrency_id='story')
         playing = [
-            play(start_event.success, self.continue_story, None),
-            play(self.act_button.click, self.act, self.action),
-            play(self.action.submit, self.act_or_continue, self.action),
-            play(self.continue_button.click, self.continue_story, None),
-            play(self.chat.retry, self.retry, None),
+            play(start_event.success, self.begin, None),
+            play(self.act_button.click, self.act, [self.action, shown_facts]),
+            play(self.action.submit, self.act_or_continue, [self.action, shown_facts]),
+            play(self.continue_button.click, self.continue_story, shown_facts),
+            play(self.chat.retry, self.retry, shown_facts),
         ]
         picked_line = gr.State()
         # The memory on the screen is the old story's, saving it now would land in the new one
         branch_controls = [*controls, self.memory_tab, self.start_button, self.load_button]
         # Gradio calls it a like, the button says what it does
         branch_event = self.chat.like(self.pick_line, None, [picked_line, *branch_controls], queue=False).then(
-            self.branch, picked_line, [self.chat, self.story_title], concurrency_id='story')
-        branch_event.then(self.branched, None, branch_controls, queue=False)
+            self.branch, [picked_line, shown_facts], [self.chat, self.story_title], concurrency_id='story')
+        branch_event.then(self.branched, shown_facts, [self.chat, *branch_controls], queue=False)
         # Once more behind the reply, its last words can still arrive after Stop
         self.stop_button.click(self.stop, None, [self.chat, *branch_controls], cancels=[*playing, branch_event], queue=False).then(
-            lambda: (_story_chat(self.game), *self.show_versions(), *self.show_facts(interactive=True), _story_title(self.game)),
-            None, [self.chat, *below_story, self.story_title],
+            lambda: (_story_chat(self.game), *self.show_versions(), *self.show_facts(interactive=True)), None, [self.chat, *below_story],
             concurrency_id='story', show_progress='hidden')
         # A turn does it in idle()
         update_versions = {'fn': self.show_versions, 'outputs': version_controls, 'queue': False}
-        self.update_below_story = {'fn': self.show_below_story, 'outputs': below_story, 'queue': False}
-        self.chat.undo(self.undo, self.action, [self.chat, self.action], concurrency_id='story').then(**update_versions)
+        self.update_below_story = {
+            'fn': self.show_below_story, 'inputs': shown_facts, 'outputs': [self.chat, *below_story], 'queue': False}
+        self.chat.undo(self.undo, [self.action, shown_facts], [self.chat, self.action], concurrency_id='story').then(
+            **update_versions).then(**catch_up)
         start_event.then(**self.update_below_story)
-        self.chat.edit(self.edit, None, self.chat, concurrency_id='story')
+        self.chat.edit(self.edit, shown_facts, self.chat, concurrency_id='story').then(**catch_up)
         # Saved on leaving the box, so a click on Act can't lose it
-        self.story_tab.select(self.show_other_facts, shown_facts, self.facts_controls, queue=False)
+        self.story_tab.select(**catch_up)
         self.story_facts.blur(
             self.save_facts, [self.story_facts, shown_facts], shown_facts, concurrency_id='story', trigger_mode='multiple', show_progress='hidden')
         # Already in the browser, a second change can come before the first is saved
         self.story_facts.blur(None, [self.story_facts, shown_facts], shown_facts, js=NOTE_FACTS, trigger_mode='multiple')
-        self.earlier_button.click(self.earlier_version, None, [self.chat, *version_controls], concurrency_id='story')
-        self.later_button.click(self.later_version, None, [self.chat, *version_controls], concurrency_id='story')
+        self.earlier_button.click(
+            self.earlier_version, shown_facts, [self.chat, *version_controls], concurrency_id='story').then(**catch_up)
+        self.later_button.click(
+            self.later_version, shown_facts, [self.chat, *version_controls], concurrency_id='story').then(**catch_up)
 
     def _add_memory_tab(self) -> None:
         with self._say(gr.Tab('', id='memory'), label='tab_memory') as self.memory_tab:
@@ -468,7 +498,7 @@ class Page:
         typed = [row for row in story_lore if any(row)]
         added = _lore_rows(self.game.story.lore[len(self.game.story.lore) - count:])
         rows = typed + [row for row in added if row not in typed]
-        return gr.Dataframe(value=_lore_table(self.game, rows)), _context_text(self.game)
+        return gr.Dataframe(value=_lore_table(self.game, rows)), _context_text(self.game), _memory_version(self.game)
 
     def _connect_memory(self) -> None:
         # The memory changes as the story is played, so it's read each time the tab opens
@@ -478,11 +508,11 @@ class Page:
         self.memory_tab.select(self.show_memory, None, [*memory_boxes, self.context, shown_memory], concurrency_id='story')
         self.save_memory_button.click(
             self.save_memory, [*memory_boxes, shown_memory], [*memory_boxes, self.context, shown_memory], concurrency_id='story'
-        ).then(
-            self.show_facts, None, self.facts_controls, queue=False)
+        ).then(**self.update_below_story)
         # Save has to wait for the new rows, or it would drop them
         self.import_lore_button.upload(lambda: gr.Button(interactive=False), None, self.save_memory_button, queue=False).then(
-            self.import_lore, [self.import_lore_button, self.lore, shown_memory], [self.lore, self.context], concurrency_id='story').then(
+            self.import_lore, [self.import_lore_button, self.lore, shown_memory], [self.lore, self.context, shown_memory],
+            concurrency_id='story').then(
             lambda: gr.Button(interactive=True), None, self.save_memory_button, queue=False)
 
     def _add_library_tab(self) -> None:

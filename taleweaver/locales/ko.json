@@ -132,6 +132,7 @@
     "error_import_lore": "이 파일에는 세계 노트가 없어요. SillyTavern World Info, NovelAI 로어북, AI Dungeon 스토리 카드, 로어북이 들어 있는 캐릭터 카드를 가져올 수 있어요.",
     "error_import_character": "이 파일은 캐릭터 카드가 아니에요. PNG, JSON, CHARX 카드를 가져올 수 있어요.",
     "error_no_story": "먼저 이야기를 시작하거나 불러오세요.",
+    "error_other_story": "지금은 다른 이야기가 열려 있어요. 브라우저의 다른 탭에서 열었을 수 있어요. 아무것도 바꾸지 않았고, 이제 이 페이지에 그 이야기가 보여요.",
     "error_memory_changed": "이 탭을 연 뒤에 이야기가 진행되어 아무것도 바꾸지 않았어요. 입력한 내용을 복사하고 다른 탭을 열었다가 돌아오면 새 기억이 보여요.",
     "error_too_far_back": "다시 시도와 되돌리기는 여기까지만 돼요. 더 오래된 부분은 이미 게임 마스터의 기억에 들어갔어요.",
     "error_character_name": "캐릭터 이름에는 글자, 숫자, 공백, 하이픈을 50자까지 쓸 수 있어요.",

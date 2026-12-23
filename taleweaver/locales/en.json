@@ -132,6 +132,7 @@
     "error_import_lore": "No world notes in that file. It takes SillyTavern World Info, NovelAI lorebooks, AI Dungeon story cards and character cards with a lorebook.",
     "error_import_character": "That file isn't a character card. It takes PNG, JSON and CHARX cards.",
     "error_no_story": "Start or load a story first.",
+    "error_other_story": "Another story is open now, maybe from another browser tab. Nothing was changed, and this page shows that story now.",
     "error_memory_changed": "The story moved on since this tab was opened, so nothing was changed. Copy what you typed, open another tab and come back to see the new memory.",
     "error_too_far_back": "That's as far back as Retry and Undo go, the older part is already in the game master's memory.",
     "error_character_name": "Use up to 50 letters, numbers, spaces and dashes for the character's name.",
