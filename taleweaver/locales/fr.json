@@ -23,6 +23,7 @@
     "note_info": "Envoyée à chaque tour de cette histoire.",
     "note_placeholder": "Gardez un ton sombre et lent. Le comte de Valmont ment sur la guerre.",
     "facts_label": "Faits de l'histoire",
+    "story_facts_hint": "Ce qui concerne votre héros vient en premier. Le maître du jeu met ces faits à jour tous les quelques tours. Corrigez ou ajoutez ce que vous voulez, un par ligne : tout est enregistré quand vous cliquez hors du champ.",
     "facts_info": "Un par ligne.",
     "chapters_label": "Chapitres",
     "chapters_info": "Ce qui s'est passé jusqu'ici, avec une ligne vide entre les chapitres.",

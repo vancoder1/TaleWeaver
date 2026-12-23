@@ -216,7 +216,7 @@ div:has(#story textarea) #versions {
 /* The story gives them its room, so the action box stays on the screen */
 @media (min-width: 501px) {
     div:has(#versions:not(.hide)) #story {
-        height: calc(100dvh - 375px) !important;
+        height: calc(100dvh - 431px) !important;
     }
 }
 
@@ -230,6 +230,7 @@ div:has(#story textarea) #versions {
 }
 
 #hint p,
+#facts-hint p,
 #memory-hint p,
 #lore-hint p,
 #context p,
@@ -255,11 +256,11 @@ input:focus {
     }
 
     #story {
-        height: calc(100dvh - 400px) !important;
+        height: calc(100dvh - 463px) !important;
     }
 
     div:has(#versions:not(.hide)) #story {
-        height: calc(100dvh - 445px) !important;
+        height: calc(100dvh - 508px) !important;
     }
 
     #versions button {

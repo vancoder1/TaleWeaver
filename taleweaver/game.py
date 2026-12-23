@@ -68,6 +68,8 @@ EXPORT_PREFIX = 'taleweaver_exports_'
 # Old enough that no open TaleWeaver still uses it
 OLD_EXPORT_SECONDS = 7 * 24 * 3600
 ROLES = ('user', 'assistant')
+# Words of a name that are in facts about others too
+NOT_NAMES = {'the', 'of', 'a', 'an', 'and', 'sir', 'lady', 'lord', 'old', 'young'}
 # Up to the last full sentence, with the quotes or bold that close it
 FULL_SENTENCES = re.compile(r'.*[.!?…]["”’*_)\]]*(?=\s|$)', re.DOTALL)
 
@@ -592,6 +594,24 @@ class Game:
         )
         logger.info(f"Saved the memory of {story.name}")
 
+    def facts_hero_first(self) -> List[str]:
+        # Sorted, not filtered, a hero named in another alphabet may not be in any of them
+        return sorted(_clean_facts(self._current_story().facts), key=self._is_about_hero, reverse=True)
+
+    def change_facts(self, before: List[str], after: List[str]) -> None:
+        story = self._current_story()
+        before = _clean_facts(before)
+        after = _clean_facts(after)
+        # Only the lines the player touched, the game master can add its own meanwhile
+        kept = [fact for fact in _clean_facts(story.facts) if fact not in before or fact in after]
+        added = [fact for fact in after if fact not in before and fact not in kept]
+        # The oldest are dropped first when there are too many, so the hero's go last
+        self._change(story, facts=sorted(kept + added, key=self._is_about_hero))
+
+    def _is_about_hero(self, fact: str) -> bool:
+        name = set(_words(self._current_story().character['name'])) - NOT_NAMES
+        return not name.union(['hero']).isdisjoint(_words(fact))
+
     def save_character(self, name: str, backstory: str, picture: Optional[str]) -> None:
         name = name.strip()
         if not is_valid_name(name):
@@ -1038,6 +1058,16 @@ def _is_story(story: Story) -> bool:
 
 def _is_original(original: Any) -> bool:
     return isinstance(original, dict) and all(isinstance(original.get(key), str) for key in ('language', 'content'))
+
+
+def _clean_facts(facts: List[str]) -> List[str]:
+    # Each is a line in a text box, so no line breaks inside and none twice
+    lines = [' '.join(fact.split()) for fact in facts]
+    return list(dict.fromkeys(line for line in lines if line))
+
+
+def _words(text: str) -> List[str]:
+    return re.findall(r'\w+', text.lower())
 
 
 def _rough_tokens(text: str) -> int:

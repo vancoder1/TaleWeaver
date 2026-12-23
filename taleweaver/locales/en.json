@@ -23,6 +23,7 @@
     "note_info": "Sent with every turn of this story.",
     "note_placeholder": "Keep it grim and slow. Lord Varn is lying about the war.",
     "facts_label": "Story facts",
+    "story_facts_hint": "What's about your hero comes first. The game master updates these every few turns. Fix or add anything, one per line, it's saved when you click outside the box.",
     "facts_info": "One per line.",
     "chapters_label": "Chapters",
     "chapters_info": "What happened so far, a blank line between chapters.",
