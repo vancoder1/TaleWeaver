@@ -269,6 +269,8 @@ def build_ui(game: Game) -> gr.Blocks:
                 gr.Warning(_error_text(game, e))
             if game.config.broken_path:
                 gr.Warning(game.text('settings_broken', path=game.config.broken_path))
+            if game.bad_address:
+                gr.Warning(f"{game.bad_address}: {game.text('error_address')}")
             return relabel()
 
         @show_errors

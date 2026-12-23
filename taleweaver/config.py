@@ -44,6 +44,7 @@ class Config:
             settings = None
         if _has_sections(settings, self.defaults):
             return settings
+        logger.error(f"Failed to use {path}, starting with the default settings")
         self.broken_path = f"{path}.broken-{time.strftime('%Y%m%d-%H%M%S')}"
         return {}
 
