@@ -9,6 +9,8 @@
     "act": "Act",
     "stop": "Stop",
     "continue": "Continue",
+    "earlier_version": "‹ Earlier version",
+    "later_version": "Later version ›",
     "action_hint": "Enter on an empty line continues the story. Start with \"AI,\" to ask the game master something outside the story.",
     "empty_story": "Start a new story or load a saved one in the Library.",
     "playing_as": "Playing as {name}",

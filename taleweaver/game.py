@@ -406,11 +406,14 @@ class Game:
         if story.language != language_code:
             done = self.translated.setdefault(name, {})
             try:
-                story.chat = [self._translate_message(message, story, language_code, done) for message in track(story.chat)]
+                lines = story.chat + [version['line'] for version in story.versions]
+                lines = [self._translate_message(message, story, language_code, done) for message in track(lines)]
             except TRANSLATION_ERRORS as e:
                 # Half a translation would leave the story mixed, so keep it as it was
                 logger.error(f"Failed to translate story {name}: {e}")
                 raise GameError(self.text('error_translation'))
+            story.versions = [{**version, 'line': line} for version, line in zip(story.versions, lines[len(story.chat):])]
+            story.chat = lines[:len(story.chat)]
             story.language = language_code
             # The backstory can be saved while a long story is translated
             story.character = self._load_story(name).character or story.character
@@ -425,20 +428,37 @@ class Game:
         # Shown before the fold, which is a whole extra request
         yield chat
         self._fold_old_messages()
-        yield from self._reply(chat, story.messages, self._translate(text, story.language, 'en'))
+        yield from self._reply(chat, story.messages, self._translate(text, story.language, 'en'), [])
 
     def continue_story(self) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
         self._fold_old_messages()
         request = CONTINUE_PROMPT if story.chat else START_PROMPT
-        yield from self._reply(story.chat, story.messages, request)
+        yield from self._reply(story.chat, story.messages, request, [])
 
     def retry(self) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
         if len(story.messages) < 2:
             raise GameError(self.text('error_too_far_back'))
         # The same request again, without the reply it got
-        yield from self._reply(story.chat[:-1], story.messages[:-2], story.messages[-2]['content'])
+        yield from self._reply(story.chat[:-1], story.messages[:-2], story.messages[-2]['content'], self._versions())
+
+    def switch_version(self, step: int) -> None:
+        story = self._current_story()
+        position = story.version + step
+        # A click can come after the next turn already let go of them
+        if not 0 <= position < len(story.versions):
+            return
+        versions = self._versions()
+        picked = versions[position]
+        message = {'role': 'assistant', 'content': picked['message']}
+        self._change(story, chat=story.chat[:-1] + [picked['line']], messages=story.messages[:-1] + [message], versions=versions, version=position)
+
+    def _versions(self) -> List[Dict[str, Any]]:
+        story = self._current_story()
+        # The one on screen as it is now, it could have been edited
+        current = {'line': story.chat[-1], 'message': story.messages[-1]['content']}
+        return story.versions[:story.version] + [current] + story.versions[story.version + 1:]
 
     def undo(self) -> str:
         story = self._current_story()
@@ -447,7 +467,7 @@ class Game:
             raise GameError(self.text('error_too_far_back'))
         acted = len(story.chat) > 1 and story.chat[-2]['role'] == 'user'
         action = story.chat[-2]['content'] if acted else ''
-        self._change(story, chat=story.chat[:-2] if acted else story.chat[:-1], messages=story.messages[:-2])
+        self._change(story, chat=story.chat[:-2] if acted else story.chat[:-1], messages=story.messages[:-2], versions=[], version=0)
         return action
 
     def edit(self, index: int, text: str) -> None:
@@ -565,7 +585,8 @@ class Game:
                 self.config.set(key, value)
         self.storyteller = self._initialize_storyteller()
 
-    def _reply(self, chat: List[Dict[str, str]], history: List[Dict[str, str]], request: str) -> Iterator[List[Dict[str, str]]]:
+    def _reply(self, chat: List[Dict[str, str]], history: List[Dict[str, str]], request: str,
+               earlier: List[Dict[str, Any]]) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
         yield chat
         messages = history + [{'role': 'user', 'content': request}]
@@ -582,7 +603,9 @@ class Game:
             # Stop can cut in here too, translating takes a while
             yield chat
         # Only now, so a failed or stopped reply leaves the story as it was
-        self._change(story, chat=chat + [line], messages=messages + [{'role': 'assistant', 'content': reply}])
+        versions = earlier + [{'line': line, 'message': reply}] if earlier else []
+        self._change(story, chat=chat + [line], messages=messages + [{'role': 'assistant', 'content': reply}],
+                     versions=versions, version=len(earlier))
         yield story.chat
 
     def _reply_line(self, reply: str, story: Story) -> Dict[str, Any]:
@@ -905,7 +928,11 @@ def _is_story(story: Story) -> bool:
     lists = [story.facts, story.chapters, story.messages, story.chat]
     if not all(isinstance(text, str) for text in texts) or not all(isinstance(items, list) for items in lists):
         return False
-    messages = story.messages + story.chat
+    versions_ok = isinstance(story.versions, list) and all(
+        isinstance(version, dict) and isinstance(version.get('message'), str) for version in story.versions)
+    if not versions_ok or not isinstance(story.version, int) or not 0 <= story.version <= max(len(story.versions) - 1, 0):
+        return False
+    messages = story.messages + story.chat + [version.get('line') for version in story.versions]
     lore_ok = isinstance(story.lore, list) and all(
         isinstance(entry, dict) and isinstance(entry.get('text'), str) and isinstance(entry.get('keys'), list)
         and all(isinstance(key, str) for key in entry['keys']) for entry in story.lore)

@@ -9,6 +9,8 @@
     "act": "Handeln",
     "stop": "Stopp",
     "continue": "Weiter",
+    "earlier_version": "‹ Frühere Version",
+    "later_version": "Spätere Version ›",
     "action_hint": "Enter in einer leeren Zeile führt die Geschichte weiter. Schreib \"AI,\" an den Anfang (genau so, mit lateinischen Buchstaben und Komma), um dem Spielleiter eine Frage außerhalb der Geschichte zu stellen.",
     "empty_story": "Starte eine neue Geschichte oder lade eine gespeicherte aus der Bibliothek.",
     "playing_as": "Du spielst als {name}",

@@ -9,6 +9,8 @@
     "act": "Agisci",
     "stop": "Stop",
     "continue": "Continua",
+    "earlier_version": "‹ Versione precedente",
+    "later_version": "Versione successiva ›",
     "action_hint": "Invio su una riga vuota fa proseguire la storia. Inizia con \"AI,\" (scritto proprio così, con lettere latine e virgola) per fare una domanda al master fuori dalla storia.",
     "empty_story": "Inizia una nuova storia o caricane una salvata dalla Libreria.",
     "playing_as": "Stai giocando come {name}",

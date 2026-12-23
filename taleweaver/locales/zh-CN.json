@@ -9,6 +9,8 @@
     "act": "行动",
     "stop": "停止",
     "continue": "继续",
+    "earlier_version": "‹ 上一个版本",
+    "later_version": "下一个版本 ›",
     "action_hint": "在空行按回车会让故事继续。以 \"AI,\" 开头（必须是英文字母 AI 加英文逗号），可以向游戏主持人询问故事之外的事。",
     "empty_story": "开始一个新故事，或者从故事库里读取一个已保存的故事。",
     "playing_as": "你正在扮演{name}",

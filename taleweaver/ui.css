@@ -162,6 +162,23 @@ button[role="tab"][aria-selected="true"] {
     padding: 0.08em 0.1em 0 0;
 }
 
+#versions {
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: center;
+}
+
+#version-count {
+    flex: 0 0 auto;
+    width: auto;
+    white-space: nowrap;
+}
+
+/* The story gives them its room, so the action box stays on the screen */
+.gradio-container:has(#versions:not(.hide)) #story {
+    height: calc(100dvh - 375px) !important;
+}
+
 #actions {
     margin-top: 1rem;
 }

@@ -178,6 +178,10 @@ def build_ui(game: Game) -> gr.Blocks:
                     type='messages', layout='panel', height='calc(100dvh - 330px)', min_height=240, show_label=False,
                     container=False, editable='all', group_consecutive_messages=False, elem_id='story',
                 )
+                with gr.Row(visible=False, elem_id='versions') as versions:
+                    earlier_button = say(gr.Button(size='sm', scale=0, min_width=150), value='earlier_version')
+                    version_count = gr.Markdown(elem_id='version-count')
+                    later_button = say(gr.Button(size='sm', scale=0, min_width=150), value='later_version')
                 with gr.Row(equal_height=True, elem_id='actions'):
                     # Enter sends, Shift+Enter starts a new line, the box grows up to max_lines
                     action = say(gr.Textbox(
@@ -428,6 +432,22 @@ def build_ui(game: Game) -> gr.Blocks:
         def retry() -> Any:
             yield from _play(game, game.retry())
 
+        def show_versions() -> Any:
+            count = len(game.story.versions) if game.story else 0
+            shown = game.story.version if game.story else 0
+            return (gr.Row(visible=count > 1), gr.Button(interactive=shown > 0), f"{shown + 1} / {count}",
+                    gr.Button(interactive=shown < count - 1))
+
+        @show_errors
+        def earlier_version() -> Any:
+            game.switch_version(-1)
+            return _story_chat(game), *show_versions()
+
+        @show_errors
+        def later_version() -> Any:
+            game.switch_version(1)
+            return _story_chat(game), *show_versions()
+
         @show_errors
         def undo(draft: str) -> Any:
             undone = game.undo()
@@ -540,6 +560,11 @@ def build_ui(game: Game) -> gr.Blocks:
             lambda: _story_chat(game), None, chat, concurrency_id='story', show_progress='hidden')
         chat.undo(undo, action, [chat, action], concurrency_id='story')
         chat.edit(edit, None, chat, concurrency_id='story')
+        version_controls = [versions, earlier_button, version_count, later_button]
+        # A turn, Undo and Load all end up here
+        chat.change(show_versions, None, version_controls, queue=False, show_progress='hidden', trigger_mode='always_last')
+        earlier_button.click(earlier_version, None, [chat, *version_controls], concurrency_id='story')
+        later_button.click(later_version, None, [chat, *version_controls], concurrency_id='story')
         # A new story is only saved with its first reply, which can come from Continue or Act
         library_tab.select(show_stories, None, saved_stories)
         story_outputs = [language, story_info, new_name, download_save, download_text, delete_button, confirm_delete_button]
