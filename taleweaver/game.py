@@ -31,8 +31,11 @@ QUESTION_PREFIX = 'ai,'
 OLLAMA = 'Ollama'
 # deep-translator has no timeout of its own and can hang on a bad connection
 TRANSLATION_TIMEOUT = 20
-TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError,
-                      UnicodeError, LanguageNotSupportedException, InvalidSourceOrTargetLanguage)
+GOOGLE_ERRORS = (RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError)
+TRANSLATION_ERRORS = (*GOOGLE_ERRORS, NotValidLength, UnicodeError, LanguageNotSupportedException, InvalidSourceOrTargetLanguage,
+                      openai.APIError)
+# Waiting for a Google that doesn't answer on every line would make a long story take hours
+GOOGLE_PAUSE = 10 * 60
 # Google's address takes about 9 KB, a byte is at most 3 characters in it
 TRANSLATION_PIECE_BYTES = 2700
 # 65 to 135 KB, more is a whole book that would take minutes of requests
@@ -63,6 +66,7 @@ class Game:
         self.story: Optional[Story] = None
         # Lines of each story whose Load was cut off, the next one goes on from there
         self.translated: Dict[str, Dict[Tuple[str, str, str], str]] = {}
+        self.google_retry_at = 0
         self.texts = Texts()
         # The provider whose saved address can't be used, the page tells the player
         self.bad_address: Optional[str] = None
@@ -615,10 +619,27 @@ class Game:
         words = piece.strip()
         if not words:
             return piece
-        # Text with no words in it comes back as None
-        translated = _call_with_timeout(lambda: self._translate_with_google(words, source, target), TRANSLATION_TIMEOUT) or words
+        translated = self._translate_words(words, source, target)
         # Google drops the line breaks around it, they keep the paragraphs apart
         return piece[:len(piece) - len(piece.lstrip())] + translated + piece[len(piece.rstrip()):]
+
+    def _translate_words(self, words: str, source: str, target: str) -> str:
+        if time.monotonic() >= self.google_retry_at:
+            try:
+                # Text with no words in it comes back as None
+                return _call_with_timeout(lambda: self._translate_with_google(words, source, target), TRANSLATION_TIMEOUT) or words
+            except GOOGLE_ERRORS as e:
+                logger.error(f"Failed to translate with Google, the game master's model does it for now: {e}")
+                self.google_retry_at = time.monotonic() + GOOGLE_PAUSE
+        return self._translate_with_model(words, target)
+
+    def _translate_with_model(self, words: str, target: str) -> str:
+        language = next((name for name, code in self.config.get('game_options.languages').items() if code == target), target)
+        prompt = self.config.get('ai_settings.translate_prompt').replace('{language}', language)
+        translated = self.storyteller.tell(prompt, [{'role': 'user', 'content': words}]) or ''
+        if not translated.strip():
+            raise TranslationNotFound('The model sent back nothing')
+        return translated.strip()
 
     def _translate_message(self, message: Dict[str, Any], source: str, target: str, done: Dict[Tuple[str, str, str], str]) -> Dict[str, Any]:
         # Each machine translation loses a little, so it's always made from the original
