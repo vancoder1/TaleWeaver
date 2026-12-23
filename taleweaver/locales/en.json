@@ -66,6 +66,7 @@
     "story_info": "Last played {date}, {replies} replies",
     "story_trashed": "{name} is in {folder} now.",
     "translating": "Translating",
+    "loading_stopped": "Stopped. The story stays as it was, and the next Load goes on from here.",
     "imported": "Imported {name}.",
 
     "character": "Character",

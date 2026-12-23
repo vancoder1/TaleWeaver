@@ -61,6 +61,8 @@ class Game:
     def __init__(self, config: Config):
         self.config = config
         self.story: Optional[Story] = None
+        # Lines from a Load that was cut off, the next one goes on from there
+        self.translated: Dict[Tuple[str, str, str], str] = {}
         self.texts = Texts()
         # The provider whose saved address can't be used, the page tells the player
         self.bad_address: Optional[str] = None
@@ -322,6 +324,7 @@ class Game:
             # The backstory can be saved while a long story is translated
             story.character = self._load_story(name).character
             story.save(self._stories_dir())
+            self.translated.clear()
         if not story.character:
             story.character = self._old_story_character()
         self.story = story
@@ -611,8 +614,10 @@ class Game:
         original = message.get('original') or {'language': source, 'content': message['content']}
         if original['language'] == target:
             return {'role': message['role'], 'content': original['content']}
-        translated = self._translate_or_raise(original['content'], original['language'], target)
-        return {'role': message['role'], 'content': translated, 'original': original}
+        line = (original['content'], original['language'], target)
+        if line not in self.translated:
+            self.translated[line] = self._translate_or_raise(*line)
+        return {'role': message['role'], 'content': self.translated[line], 'original': original}
 
     def _load_story(self, name: str) -> Story:
         if not name or not is_valid_name(name):

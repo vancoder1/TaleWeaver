@@ -1,6 +1,7 @@
 import functools
 import os
 import re
+import threading
 import time
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
@@ -140,6 +141,7 @@ def build_ui(game: Game) -> gr.Blocks:
     languages = game.config.get('game_options.languages')
     # Every component with words on it and the text keys of those words
     translated = []
+    stop_clicked = threading.Event()
 
     def say(component: Any, **keys: str) -> Any:
         # Kept, so switching the language can put the same words in another one
@@ -162,7 +164,7 @@ def build_ui(game: Game) -> gr.Blocks:
     with gr.Blocks(theme=THEME, css_paths=CSS_PATH, title='TaleWeaver', analytics_enabled=False) as ui:
         gr.Markdown('# TaleWeaver', elem_id='logo')
         with gr.Tabs() as tabs:
-            with say(gr.Tab('', id='play'), label='tab_story'):
+            with say(gr.Tab('', id='play'), label='tab_story') as story_tab:
                 story_title = gr.Markdown(lambda: _story_title(game), elem_id='story-title')
                 chat = gr.Chatbot(
                     type='messages', layout='panel', height='calc(100dvh - 330px)', min_height=240, show_label=False,
@@ -201,6 +203,7 @@ def build_ui(game: Game) -> gr.Blocks:
                         saved_stories = say(gr.Dropdown(choices=game.list_stories(), value=None), label='saved_story')
                         story_info = gr.Markdown(elem_id='story-info')
                         load_button = say(gr.Button(variant='primary'), value='load')
+                        stop_load_button = say(gr.Button(visible=False), value='stop')
                         with gr.Row():
                             duplicate_button = say(gr.Button(size='sm', min_width=80), value='duplicate')
                             delete_button = say(gr.Button(size='sm', min_width=80), value='delete')
@@ -289,9 +292,35 @@ def build_ui(game: Game) -> gr.Blocks:
         def pick_story(name: str) -> Any:
             return gr.Dropdown(choices=game.list_stories(), value=name)
 
+        def loading() -> Any:
+            stop_clicked.clear()
+            # A turn sent meanwhile would land in the loaded story
+            return gr.Button(visible=False), gr.Button(visible=True, interactive=True), gr.Tab(interactive=False), gr.Tab(interactive=False)
+
+        def loaded() -> Any:
+            return gr.Button(visible=True), gr.Button(visible=False), gr.Tab(interactive=True), gr.Tab(interactive=True)
+
+        def stop_load() -> Any:
+            stop_clicked.set()
+            # The line being translated still has to come back
+            return gr.Button(interactive=False)
+
         @show_errors
         def load(name: str, story_language: str, progress: gr.Progress = gr.Progress()) -> Any:
-            game.load(name, story_language, functools.partial(progress.tqdm, desc=game.text('translating'), unit=''))
+            def track(lines: List[Any]) -> Iterator[Any]:
+                for line in progress.tqdm(lines, desc=game.text('translating'), unit=''):
+                    if stop_clicked.is_set():
+                        raise GameError(game.text('loading_stopped'))
+                    yield line
+
+            try:
+                game.load(name, story_language, track)
+            except GameError as e:
+                if not stop_clicked.is_set():
+                    raise
+                # The player asked for it, so it isn't shown as an error
+                gr.Info(str(e))
+                return gr.skip(), gr.skip(), gr.skip()
             return _story_chat(game), _story_title(game), gr.Tabs(selected='play')
 
         @show_errors
@@ -478,8 +507,11 @@ def build_ui(game: Game) -> gr.Blocks:
         duplicate_button.click(duplicate_story, saved_stories, saved_stories)
         import_button.upload(import_story, import_button, saved_stories)
         # A long story takes a while to translate, the progress shows over the saved story
-        load_button.click(load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story',
-                          show_progress_on=[saved_stories, chat])
+        load_controls = [load_button, stop_load_button, story_tab, memory_tab]
+        load_button.click(loading, None, load_controls, queue=False).then(
+            load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story', show_progress_on=saved_stories
+        ).then(loaded, None, load_controls, queue=False)
+        stop_load_button.click(stop_load, None, stop_load_button, queue=False)
         # The memory changes as the story is played, so it's read each time the tab opens
         memory_tab.select(show_memory, None, [note, facts, chapters, lore])
         save_memory_button.click(save_memory, [note, facts, chapters, lore], [note, facts, chapters, lore], concurrency_id='story')

@@ -66,6 +66,7 @@
     "story_info": "마지막 플레이 {date}, 답변 {replies}개",
     "story_trashed": "{name}을(를) {folder}로 옮겼어요.",
     "translating": "번역 중",
+    "loading_stopped": "멈췄어요. 이야기는 그대로이고, 다음에 불러오면 여기서부터 이어져요.",
     "imported": "{name}을(를) 가져왔어요.",
 
     "character": "캐릭터",

@@ -66,6 +66,7 @@
     "story_info": "Zuletzt gespielt {date}, {replies} Antworten",
     "story_trashed": "{name} liegt jetzt in {folder}.",
     "translating": "Übersetzen",
+    "loading_stopped": "Angehalten. Die Geschichte bleibt, wie sie war, und das nächste Laden macht hier weiter.",
     "imported": "{name} importiert.",
 
     "character": "Figur",
