@@ -1,4 +1,5 @@
 import functools
+import html
 import os
 import re
 import threading
@@ -13,6 +14,9 @@ from taleweaver.game import OLLAMA, REPLY_OPTIONS, Game, GameError
 from loguru import logger
 
 NOTE_FACTS = r"(text, shown) => shown.split('\n')[0] + '\n' + text"
+# Submit comes first, then Cancel, their names depend on the browser's language
+CLOSE_EDIT = """() => document.querySelectorAll('#story textarea').forEach(
+    box => box.closest('.message-row').querySelectorAll('.message-buttons button')[1]?.click())"""
 CSS_PATH = os.path.join(os.path.dirname(__file__), 'ui.css')
 THEME = gr.themes.Base(
     primary_hue=gr.themes.colors.stone,
@@ -78,9 +82,13 @@ def _story_chat(game: Game) -> gr.Chatbot:
     return gr.Chatbot(value=_with_setting(game, game.story.chat), type='messages', feedback_options=[game.text('branch')])
 
 
+def _opening(game: Game) -> str:
+    return game.story.setting.strip() or game.story.name
+
+
 def _with_setting(game: Game, chat: List[Any]) -> List[Any]:
     # Gradio's Retry and Undo need a player line before the opening reply
-    opening = {'role': 'user', 'content': game.story.setting.strip() or game.story.name}
+    opening = {'role': 'user', 'content': _opening(game)}
     # The last reply can still be coming in, it's new text every time
     return [opening] + [_bold_dialogue(message, _bold_cached) for message in chat[:-1]] + [_bold_dialogue(message, _bold) for message in chat[-1:]]
 
@@ -137,7 +145,8 @@ def _check_memory(game: Game, shown: Optional[Tuple[str, str]]) -> None:
 
 
 def _memory_version(game: Game) -> Tuple[str, str]:
-    return game.story.name, str(game.memory())
+    # The setting too, another story can have the name of a deleted one
+    return game.story.name, str((game.story.setting, game.memory()))
 
 
 def _lore_rows(lore: List[Dict[str, Any]]) -> List[List[str]]:
@@ -323,19 +332,20 @@ class Page:
         # Back in the box to fix and send again, unless a new action is typed there
         return self._show_chat(request), undone if undone and not draft.strip() else gr.skip()
 
-    def edit(self, draft: str, data: gr.EditData, request: gr.Request) -> Any:
+    def edit(self, data: gr.EditData, request: gr.Request) -> Any:
         text = _unbold_dialogue(data.value)
         try:
             self._check_page(request)
-            if data.index == 0:
-                self.game.edit_setting(text)
-            else:
+            if data.index > 0:
                 self.game.edit(data.index - 1, text)
+            # The name stands in for an empty setting
+            elif text != _opening(self.game):
+                self.game.edit_setting(text)
         except (GameError, OSError) as e:
-            gr.Warning(_error_text(self.game, e))
-            # The chat goes back to the save, the new text waits in the box
-            return self._show_chat(request), gr.skip() if draft.strip() else text
-        return self._show_chat(request), gr.skip()
+            # The chat goes back to the save, the new text stays here to copy until it's closed
+            gr.Warning(f"{_error_text(self.game, e)}<br><br>{html.escape(text)}", duration=None)
+            return _story_chat(self.game)
+        return self._show_chat(request)
 
     def show_versions(self) -> Any:
         count = len(self.game.story.versions) if self.game.story else 0
@@ -458,7 +468,9 @@ class Page:
         self.chat.undo(self.undo, self.action, [self.chat, self.action], concurrency_id='story').then(
             **update_versions).then(**catch_up)
         start_event.then(**self.update_below_story)
-        self.chat.edit(self.edit, self.action, [self.chat, self.action], concurrency_id='story').then(**self.update_below_story)
+        self.chat.edit(self.edit, None, self.chat, concurrency_id='story').then(**catch_up)
+        # An open edit box would save its text over a line of the next story
+        self.story_title.change(None, js=CLOSE_EDIT)
         # Saved on leaving the box, so a click on Act can't lose it
         self.story_tab.select(**catch_up)
         self.story_facts.blur(
@@ -634,9 +646,9 @@ class Page:
         return gr.Dropdown(choices=self.game.list_stories(), value=None), self._show_chat(request), _story_title(self.game)
 
     @_show_errors
-    def rename_story(self, name: str, renamed: str) -> Any:
+    def rename_story(self, name: str, renamed: str, request: gr.Request) -> Any:
         self.game.rename_story(name, renamed)
-        return self.pick_story(renamed.strip()), _story_title(self.game)
+        return self.pick_story(renamed.strip()), self._show_chat(request), _story_title(self.game)
 
     @_show_errors
     def duplicate_story(self, name: str) -> Any:
@@ -681,7 +693,8 @@ class Page:
         ).then(**self.update_below_story)
         for renaming in (self.rename_button.click, self.new_name.submit):
             renaming(
-                self.rename_story, [self.saved_stories, self.new_name], [self.saved_stories, self.story_title], concurrency_id='story'
+                self.rename_story, [self.saved_stories, self.new_name], [self.saved_stories, self.chat, self.story_title],
+                concurrency_id='story'
             ).then(**self.update_below_story)
         self.duplicate_button.click(self.duplicate_story, self.saved_stories, self.saved_stories)
         # The AI reads a long chat first, in the same queue as the replies
