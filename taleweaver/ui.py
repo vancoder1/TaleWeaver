@@ -277,7 +277,7 @@ def build_ui(game: Game) -> gr.Blocks:
             if game.config.broken_path:
                 gr.Warning(game.text('settings_broken', path=game.config.broken_path))
             if game.bad_address:
-                gr.Warning(f"{game.bad_address}: {game.text('error_address')}")
+                gr.Warning(game.text('address_broken', provider=game.bad_address))
             return relabel()
 
         @show_errors
@@ -298,11 +298,8 @@ def build_ui(game: Game) -> gr.Blocks:
 
         def loading(request: gr.Request) -> Any:
             stopped.discard(request.session_hash)
-            return gr.Button(visible=False), gr.Button(visible=True, interactive=True)
-
-        def lock_story() -> Any:
-            # A turn sent while the story loads would land in the loaded one
-            return gr.Tab(interactive=False), gr.Tab(interactive=False)
+            # The Story tab stays open while a reply is written, so it can be read and stopped
+            return gr.Button(visible=False), gr.Button(visible=True, interactive=True), gr.Tab(interactive=False)
 
         def loaded() -> Any:
             return gr.Button(visible=True), gr.Button(visible=False), gr.Tab(interactive=True), gr.Tab(interactive=True)
@@ -312,8 +309,7 @@ def build_ui(game: Game) -> gr.Blocks:
             # The line being translated still has to come back
             return gr.Button(interactive=False)
 
-        @show_errors
-        def load(name: str, story_language: str, request: gr.Request, progress: gr.Progress = gr.Progress()) -> Any:
+        def load(name: str, story_language: str, request: gr.Request, progress: gr.Progress = gr.Progress()) -> Iterator[Any]:
             def track(lines: List[Any]) -> Iterator[Any]:
                 for line in progress.tqdm(lines, desc=game.text('translating'), unit=''):
                     yield line
@@ -321,12 +317,18 @@ def build_ui(game: Game) -> gr.Blocks:
                     if request.session_hash in stopped:
                         raise LoadStopped
 
+            # A turn sent while the story loads would land in the loaded one
+            yield gr.skip(), gr.skip(), gr.Tabs(selected='library'), gr.Tab(interactive=False)
             try:
+                if request.session_hash in stopped:
+                    raise LoadStopped
                 game.load(name, story_language, track)
             except LoadStopped:
                 gr.Info(game.text('loading_stopped'))
-                return gr.skip(), gr.skip(), gr.skip()
-            return _story_chat(game), _story_title(game), gr.Tabs(selected='play')
+                return
+            except (GameError, OSError) as e:
+                raise gr.Error(_error_text(game, e))
+            yield _story_chat(game), _story_title(game), gr.Tabs(selected='play'), gr.skip()
 
         def show_story(name: str) -> Any:
             delete_buttons = gr.Button(visible=True), gr.Button(visible=False)
@@ -517,11 +519,8 @@ def build_ui(game: Game) -> gr.Blocks:
         import_button.upload(import_story, import_button, saved_stories)
         # A long story takes a while to translate, the progress shows over the saved story
         load_controls = [load_button, stop_load_button, story_tab, memory_tab]
-        load_button.click(loading, None, [load_button, stop_load_button], queue=False).then(
-            # Waits for a running reply, until then it can still be read and stopped
-            lock_story, None, [story_tab, memory_tab], concurrency_id='story'
-        ).then(
-            load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story', show_progress_on=saved_stories
+        load_button.click(loading, None, [load_button, stop_load_button, memory_tab], queue=False).then(
+            load, [saved_stories, language], [chat, story_title, tabs, story_tab], concurrency_id='story', show_progress_on=saved_stories
         ).then(loaded, None, load_controls, queue=False)
         stop_load_button.click(stop_load, None, stop_load_button, queue=False)
         # The memory changes as the story is played, so it's read each time the tab opens
