@@ -1,5 +1,6 @@
 import functools
 import html
+import inspect
 import os
 import re
 import threading
@@ -14,9 +15,10 @@ from taleweaver.game import OLLAMA, REPLY_OPTIONS, Game, GameError
 from loguru import logger
 
 NOTE_FACTS = r"(text, shown) => shown.split('\n')[0] + '\n' + text"
-# Submit comes first, then Cancel, their names depend on the browser's language
-CLOSE_EDIT = """() => document.querySelectorAll('#story textarea').forEach(
-    box => box.closest('.message-row').querySelectorAll('.message-buttons button')[1]?.click())"""
+# An edit box stays open when the story under it changes, so what the line said at first goes with the edit
+NOTE_EDIT = """() => document.addEventListener('focusin', ({target}) => {
+    if (target.matches('#story textarea') && target.opened === undefined) window.openedLine = target.opened = target.value
+})"""
 CSS_PATH = os.path.join(os.path.dirname(__file__), 'ui.css')
 THEME = gr.themes.Base(
     primary_hue=gr.themes.colors.stone,
@@ -82,13 +84,9 @@ def _story_chat(game: Game) -> gr.Chatbot:
     return gr.Chatbot(value=_with_setting(game, game.story.chat), type='messages', feedback_options=[game.text('branch')])
 
 
-def _opening(game: Game) -> str:
-    return game.story.setting.strip() or game.story.name
-
-
 def _with_setting(game: Game, chat: List[Any]) -> List[Any]:
     # Gradio's Retry and Undo need a player line before the opening reply
-    opening = {'role': 'user', 'content': _opening(game)}
+    opening = {'role': 'user', 'content': game.story.setting.strip() or game.story.name}
     # The last reply can still be coming in, it's new text every time
     return [opening] + [_bold_dialogue(message, _bold_cached) for message in chat[:-1]] + [_bold_dialogue(message, _bold) for message in chat[-1:]]
 
@@ -110,6 +108,11 @@ _bold_cached = functools.lru_cache(maxsize=4096)(_bold)
 
 def _unbold_dialogue(text: str) -> str:
     return re.sub(f'<strong>({DIALOGUE})</strong>', r'\1', text)
+
+
+def _plain_lines(text: str) -> List[str]:
+    # Gradio shows it through cleandoc
+    return inspect.cleandoc(text).splitlines()
 
 
 def _memory_texts(game: Game) -> Tuple[str, str, str]:
@@ -207,7 +210,7 @@ class Page:
         # The chat each page was last sent, an old page must not change the story
         self.marks: Dict[str, str] = {}
         # No usage reports to Gradio
-        with gr.Blocks(theme=THEME, css_paths=CSS_PATH, title='TaleWeaver', analytics_enabled=False) as self.ui:
+        with gr.Blocks(theme=THEME, css_paths=CSS_PATH, title='TaleWeaver', analytics_enabled=False, js=NOTE_EDIT) as self.ui:
             gr.Markdown('# TaleWeaver', elem_id='logo')
             with gr.Tabs() as self.tabs:
                 self._add_story_tab()
@@ -332,17 +335,21 @@ class Page:
         # Back in the box to fix and send again, unless a new action is typed there
         return self._show_chat(request), undone if undone and not draft.strip() else gr.skip()
 
-    def edit(self, data: gr.EditData, request: gr.Request) -> Any:
+    def edit(self, opened: str, data: gr.EditData, request: gr.Request) -> Any:
         text = _unbold_dialogue(data.value)
         try:
             self._check_page(request)
-            if data.index > 0:
-                self.game.edit(data.index - 1, text)
-            # The name stands in for an empty setting
-            elif text != _opening(self.game):
+            line = [_plain_lines(message['content']) for message in _with_setting(self.game, self.game.story.chat)[data.index:data.index + 1]]
+            if line == [_plain_lines(data.value)]:
+                return gr.skip()
+            if line != [_plain_lines(opened)]:
+                raise GameError(self.game.text('error_old_page'))
+            if data.index == 0:
                 self.game.edit_setting(text)
+            else:
+                self.game.edit(data.index - 1, text)
         except (GameError, OSError) as e:
-            # The chat goes back to the save, the new text stays here to copy until it's closed
+            # The chat goes back to the save, the new text stays here to copy until the next edit
             gr.Warning(f"{_error_text(self.game, e)}<br><br>{html.escape(text)}", duration=None)
             return _story_chat(self.game)
         return self._show_chat(request)
@@ -468,9 +475,9 @@ class Page:
         self.chat.undo(self.undo, self.action, [self.chat, self.action], concurrency_id='story').then(
             **update_versions).then(**catch_up)
         start_event.then(**self.update_below_story)
-        self.chat.edit(self.edit, None, self.chat, concurrency_id='story').then(**catch_up)
-        # An open edit box would save its text over a line of the next story
-        self.story_title.change(None, js=CLOSE_EDIT)
+        opened_line = gr.Textbox(value='', visible=False)
+        self.chat.edit(
+            self.edit, opened_line, self.chat, js="() => window.openedLine ?? ''", concurrency_id='story').then(**catch_up)
         # Saved on leaving the box, so a click on Act can't lose it
         self.story_tab.select(**catch_up)
         self.story_facts.blur(
