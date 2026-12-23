@@ -42,8 +42,9 @@ class Config:
             settings = self._read(path)
         except ValueError:
             settings = None
-        if isinstance(settings, dict):
+        if _has_sections(settings, self.defaults):
             return settings
+        logger.error(f"Failed to use {path}, starting with the default settings")
         self.broken_path = f"{path}.broken-{time.strftime('%Y%m%d-%H%M%S')}"
         return {}
 
@@ -90,6 +91,12 @@ def _replace(path: str, new_path: str) -> None:
         except PermissionError:
             time.sleep(SAVE_WAIT)
     os.replace(path, new_path)
+
+
+def _has_sections(settings: Any, defaults: Dict[str, Any]) -> bool:
+    # A section that isn't one, like "ai_settings": null, would stop the game at every start
+    return isinstance(settings, dict) and all(_has_sections(settings[key], section) for key, section in defaults.items()
+                                              if key in settings and isinstance(section, dict))
 
 
 def _find(data: Dict[str, Any], key: str) -> Any:

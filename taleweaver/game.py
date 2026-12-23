@@ -1,3 +1,4 @@
+import glob
 import inspect
 import json
 import os
@@ -5,6 +6,7 @@ import re
 import shutil
 import tempfile
 import threading
+import time
 from dataclasses import asdict, replace
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 
@@ -43,6 +45,9 @@ NO_SPACE_LANGUAGES = ('zh-CN', 'ja')
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
 # A whole imported book in one message would go to the game master every turn
 MAX_IMPORTED_MESSAGE = 4000
+EXPORT_PREFIX = 'taleweaver_exports_'
+# Old enough that no open TaleWeaver still uses it
+OLD_EXPORT_SECONDS = 7 * 24 * 3600
 ROLES = ('user', 'assistant')
 # Up to the last full sentence, with the quotes or bold that close it
 FULL_SENTENCES = re.compile(r'.*[.!?…]["”’*_)\]]*(?=\s|$)', re.DOTALL)
@@ -57,10 +62,16 @@ class Game:
         self.config = config
         self.story: Optional[Story] = None
         self.texts = Texts()
-        # Only this user can read it, Ctrl+C removes it
-        self.export_dir = tempfile.TemporaryDirectory(prefix='taleweaver_', ignore_cleanup_errors=True)
+        # The provider whose saved address can't be used, the page tells the player
+        self.bad_address: Optional[str] = None
+        self.export_dir = self._initialize_export_dir()
         self.storyteller = self._initialize_storyteller()
         self._add_first_character()
+
+    def _initialize_export_dir(self) -> tempfile.TemporaryDirectory:
+        _remove_old_exports()
+        # Only this user can read it
+        return tempfile.TemporaryDirectory(prefix=EXPORT_PREFIX, ignore_cleanup_errors=True)
 
     def _add_first_character(self) -> None:
         # Before the character list there was one character in the settings
@@ -77,6 +88,11 @@ class Game:
         if self.config.get('ai_settings.provider') not in self.providers():
             logger.error(f"Failed to find provider {self.config.get('ai_settings.provider')}, using the default")
             self.config.settings['ai_settings'].pop('provider')
+        self.bad_address = self._find_bad_address(self.config.get('ai_settings.provider'))
+        if self.bad_address:
+            # Not the provider's own server instead, the key can be for another one
+            logger.error(f"Failed to use the server address of {self.bad_address}, using the default provider")
+            self.config.settings['ai_settings'].pop('provider')
         provider = self.config.get('ai_settings.provider')
         base_url, api_key, model = self.provider_settings(provider)
         if provider == OLLAMA:
@@ -85,6 +101,13 @@ class Game:
         # Each model family turns its thinking off its own way, a model typed in Settings gets nothing
         extra_body = self._provider_setting(provider, 'extra_body').get(model, {})
         return Storyteller(base_url, api_key, model, extra_body)
+
+    def _find_bad_address(self, provider: str) -> Optional[str]:
+        base_url = self._provider_setting(provider, 'base_url')
+        # Ollama only fails when it's asked, a typo in another one's port stops the game from starting
+        if provider == OLLAMA or _is_address(base_url) or base_url == self.config.defaults['ai_settings']['providers'][provider]['base_url']:
+            return None
+        return provider
 
     def text(self, key: str, **values: object) -> str:
         return self.texts.get(self.interface_language(), key, **values)
@@ -277,6 +300,8 @@ class Game:
     def _export_path(self, file_name: str) -> str:
         # Made again when a temp cleaner took it while the game is open
         os.makedirs(self.export_dir.name, mode=0o700, exist_ok=True)
+        # Still in use, so another TaleWeaver doesn't remove it as an old one
+        os.utime(self.export_dir.name)
         return os.path.join(self.export_dir.name, file_name)
 
     def story_language(self, name: str) -> Optional[str]:
@@ -660,6 +685,18 @@ class Game:
 
     def _provider_setting(self, provider: str, key: str) -> Any:
         return self.config.get(f'ai_settings.providers.{provider}.{key}')
+
+
+def _remove_old_exports() -> None:
+    # Closing the window leaves the folder behind, only Ctrl+C removes it
+    for folder in glob.glob(os.path.join(glob.escape(tempfile.gettempdir()), f"{EXPORT_PREFIX}*")):
+        try:
+            old = time.time() - os.path.getmtime(folder) > OLD_EXPORT_SECONDS
+        except FileNotFoundError:
+            # Another TaleWeaver just closed and took its own away
+            continue
+        if old:
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 def _is_address(address: str) -> bool:
