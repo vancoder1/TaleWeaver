@@ -23,6 +23,7 @@
     "note_info": "Viene inviata a ogni turno di questa storia.",
     "note_placeholder": "Tienila cupa e lenta. Lord Varn mente sulla guerra.",
     "facts_label": "Fatti della storia",
+    "story_facts_hint": "Prima viene ciò che riguarda il tuo eroe. Il master aggiorna i fatti ogni pochi turni. Correggi o aggiungi quello che vuoi, uno per riga: si salva quando fai clic fuori dal riquadro.",
     "facts_info": "Uno per riga.",
     "chapters_label": "Capitoli",
     "chapters_info": "Cosa è successo finora, con una riga vuota tra un capitolo e l'altro.",

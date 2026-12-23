@@ -6,7 +6,7 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 
 - **Dynamic Storytelling**: Experience narratives that evolve based on your decisions, making each playthrough unique.
 - **Offline or Online**: Play on your own PC with [Ollama](https://ollama.com), or use a free online provider: Google AI Studio, NVIDIA or Cloudflare.
-- **Long Stories**: Old events are folded into chapters and a list of story facts, like who died and what you carry, so the game master remembers them without running out of room.
+- **Long Stories**: Old events are folded into chapters and a list of story facts, like who died and what you carry, so the game master remembers them without running out of room. The facts sit right under the story, where you can fix them.
 - **Your Language**: The game and its menus come in English, Russian, Ukrainian, Spanish, Portuguese, French, German, Italian, Chinese, Japanese and Korean. TaleWeaver picks your browser's language, and you can switch it in **Settings**. Stories are translated with Google Translate, and by the game master's model when Google can't be reached.
 - **Bring Your Stories**: Import character cards (the PNG pictures with a character inside), SillyTavern chats, KoboldAI saves, NovelAI scenarios and lorebooks, and AI Dungeon story cards.
 - **Second Chances**: Retry a reply and go back and forth between the versions, undo a turn, edit any line, or start a new story from any reply.

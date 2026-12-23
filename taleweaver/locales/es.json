@@ -23,6 +23,7 @@
     "note_info": "Se envía con cada turno de esta historia.",
     "note_placeholder": "Que sea sombrío y lento. El conde Valdés miente sobre la guerra.",
     "facts_label": "Hechos de la historia",
+    "story_facts_hint": "Primero va lo que trata de tu héroe. El narrador los actualiza cada pocos turnos. Corrige o añade lo que quieras, uno por línea; se guarda al hacer clic fuera del cuadro.",
     "facts_info": "Uno por línea.",
     "chapters_label": "Capítulos",
     "chapters_info": "Lo que ha pasado hasta ahora, con una línea en blanco entre capítulos.",

@@ -23,6 +23,7 @@
     "note_info": "Enviada a cada turno desta história.",
     "note_placeholder": "Deixe sombrio e lento. O conde Valdemar está mentindo sobre a guerra.",
     "facts_label": "Fatos da história",
+    "story_facts_hint": "Primeiro vem o que é sobre o seu herói. O narrador atualiza os fatos a cada poucos turnos. Corrija ou acrescente o que quiser, um por linha; tudo é salvo quando você clica fora da caixa.",
     "facts_info": "Um por linha.",
     "chapters_label": "Capítulos",
     "chapters_info": "O que aconteceu até agora, com uma linha em branco entre os capítulos.",

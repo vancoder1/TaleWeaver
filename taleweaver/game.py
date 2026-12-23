@@ -592,6 +592,19 @@ class Game:
         )
         logger.info(f"Saved the memory of {story.name}")
 
+    def facts_hero_first(self) -> List[str]:
+        # Sorted, not filtered, a hero named in another alphabet may not be in any of them
+        return sorted(self._current_story().facts, key=self._is_about_hero, reverse=True)
+
+    def save_facts(self, facts: List[str]) -> None:
+        # The oldest are dropped first when there are too many, so the hero's go last
+        facts = sorted([fact.strip() for fact in facts if fact.strip()], key=self._is_about_hero)
+        self._change(self._current_story(), facts=facts)
+
+    def _is_about_hero(self, fact: str) -> bool:
+        words = [word for word in re.findall(r'\w{3,}', self._current_story().character['name'].lower()) if word != 'the']
+        return not {'hero', *words}.isdisjoint(re.findall(r'\w+', fact.lower()))
+
     def save_character(self, name: str, backstory: str, picture: Optional[str]) -> None:
         name = name.strip()
         if not is_valid_name(name):

@@ -23,6 +23,7 @@
     "note_info": "Wird bei jedem Zug dieser Geschichte mitgeschickt.",
     "note_placeholder": "Halt es düster und langsam. Lord Varn lügt über den Krieg.",
     "facts_label": "Fakten zur Geschichte",
+    "story_facts_hint": "Was deinen Helden betrifft, steht oben. Der Spielleiter aktualisiert die Fakten alle paar Züge. Ändere oder ergänze, was du willst, eins pro Zeile. Gespeichert wird, wenn du neben das Feld klickst.",
     "facts_info": "Einer pro Zeile.",
     "chapters_label": "Kapitel",
     "chapters_info": "Was bisher geschah, zwischen den Kapiteln eine Leerzeile.",

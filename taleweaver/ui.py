@@ -214,7 +214,7 @@ def build_ui(game: Game) -> gr.Blocks:
             with say(gr.Tab('', id='play'), label='tab_story') as story_tab:
                 story_title = gr.Markdown(lambda: _story_title(game), elem_id='story-title')
                 chat = gr.Chatbot(
-                    type='messages', layout='panel', height='calc(100dvh - 330px)', min_height=240, show_label=False,
+                    type='messages', layout='panel', height='calc(100dvh - 386px)', min_height=240, show_label=False,
                     container=False, editable='all', group_consecutive_messages=False, elem_id='story',
                 )
                 with gr.Row(visible=False, elem_id='versions') as versions:
@@ -231,6 +231,9 @@ def build_ui(game: Game) -> gr.Blocks:
                     stop_button = say(gr.Button(scale=0, min_width=130, visible=False, elem_id='stop'), value='stop')
                     continue_button = say(gr.Button(scale=0, min_width=130), value='continue')
                 say(gr.Markdown(elem_id='hint'), value='action_hint')
+                with say(gr.Accordion(open=False, visible=False, elem_id='story-facts'), label='facts_label') as facts_panel:
+                    say(gr.Markdown(elem_id='facts-hint'), value='story_facts_hint')
+                    story_facts = say(gr.Textbox(show_label=False, container=False, lines=4, max_lines=12), label='facts_label')
 
             with say(gr.Tab('', id='memory'), label='tab_memory') as memory_tab:
                 say(gr.Markdown(elem_id='memory-hint'), value='memory_hint')
@@ -479,6 +482,24 @@ def build_ui(game: Game) -> gr.Blocks:
             return (gr.Row(visible=count > 1), gr.Button(interactive=shown > 0), f"{shown + 1} / {count}",
                     gr.Button(interactive=shown < count - 1))
 
+        def show_facts(**props: Any) -> Any:
+            text = '\n'.join(game.facts_hero_first()) if game.story else ''
+            shown = (text, _memory_version(game)) if game.story else None
+            return gr.Accordion(visible=bool(game.story)), gr.Textbox(value=text, **props), shown
+
+        def show_below_story() -> Any:
+            return *show_versions(), *show_facts()
+
+        @show_errors
+        def save_facts(text: str, shown: Any) -> Any:
+            # Leaving the box without a change isn't an edit
+            if not shown or text == shown[0]:
+                return gr.skip()
+            _check_memory(game, shown[1])
+            game.save_facts(text.splitlines())
+            # Not the box, the player may be typing in it again
+            return text, _memory_version(game)
+
         @show_errors
         def earlier_version() -> Any:
             game.switch_version(-1)
@@ -526,10 +547,10 @@ def build_ui(game: Game) -> gr.Blocks:
         def busy() -> Any:
             # The box too, or Enter would queue a turn that Stop can't reach
             return (gr.Button(visible=False), gr.Button(interactive=False), gr.Button(visible=True), gr.Textbox(interactive=False),
-                    gr.skip(), gr.Button(interactive=False), gr.skip(), gr.Button(interactive=False))
+                    gr.skip(), gr.Button(interactive=False), gr.skip(), gr.Button(interactive=False), gr.skip(), gr.Textbox(interactive=False), gr.skip())
 
         def idle() -> Any:
-            return gr.Button(visible=True), gr.Button(interactive=True), gr.Button(visible=False), gr.Textbox(interactive=True), *show_versions()
+            return gr.Button(visible=True), gr.Button(interactive=True), gr.Button(visible=False), gr.Textbox(interactive=True), *show_versions(), *show_facts(interactive=True)
 
         def pick_line(data: gr.LikeData, request: gr.Request) -> Any:
             # Gradio sends the click twice
@@ -618,7 +639,10 @@ def build_ui(game: Game) -> gr.Blocks:
             gr.Info(game.text('ai_saved'))
 
         version_controls = [versions, earlier_button, version_count, later_button]
-        controls = [act_button, continue_button, stop_button, action, *version_controls]
+        shown_facts = gr.State()
+        facts_controls = [facts_panel, story_facts, shown_facts]
+        below_story = [*version_controls, *facts_controls]
+        controls = [act_button, continue_button, stop_button, action, *below_story]
 
         def play(trigger: Callable, callback: Callable, inputs: Any) -> Any:
             # One story is played at a time, so these never run side by side
@@ -643,13 +667,17 @@ def build_ui(game: Game) -> gr.Blocks:
         branch_event.then(branched, None, branch_controls, queue=False)
         # Once more behind the reply, its last words can still arrive after Stop
         stop_button.click(stop, None, [chat, *branch_controls], cancels=[*playing, branch_event], queue=False).then(
-            lambda: (_story_chat(game), *show_versions(), _story_title(game)), None, [chat, *version_controls, story_title],
+            lambda: (_story_chat(game), *show_below_story(), _story_title(game)), None, [chat, *below_story, story_title],
             concurrency_id='story', show_progress='hidden')
         # A turn does it in idle()
-        update_versions = {'fn': show_versions, 'outputs': version_controls, 'queue': False}
-        chat.undo(undo, action, [chat, action], concurrency_id='story').then(**update_versions)
-        start_event.then(**update_versions)
+        update_below_story = {'fn': show_below_story, 'outputs': below_story, 'queue': False}
+        chat.undo(undo, action, [chat, action], concurrency_id='story').then(**update_below_story)
+        start_event.then(**update_below_story)
         chat.edit(edit, None, chat, concurrency_id='story')
+        # Saved on leaving the box, so a click on Act can't lose it
+        story_facts.blur(save_facts, [story_facts, shown_facts], shown_facts, concurrency_id='story', show_progress='hidden')
+        # The Memory tab changes the same facts
+        story_tab.select(show_facts, None, facts_controls, concurrency_id='story', show_progress='hidden')
         earlier_button.click(earlier_version, None, [chat, *version_controls], concurrency_id='story')
         later_button.click(later_version, None, [chat, *version_controls], concurrency_id='story')
         # A new story is only saved with its first reply, which can come from Continue or Act
@@ -660,7 +688,7 @@ def build_ui(game: Game) -> gr.Blocks:
         library_tab.select(lambda name: show_story(name)[1:], saved_stories, story_outputs[1:])
         delete_button.click(ask_to_delete, None, [delete_button, confirm_delete_button], queue=False)
         confirm_delete_button.click(delete_story, saved_stories, [saved_stories, chat, story_title], concurrency_id='story').then(
-            **update_versions)
+            **update_below_story)
         rename_button.click(rename_story, [saved_stories, new_name], [saved_stories, story_title], concurrency_id='story')
         new_name.submit(rename_story, [saved_stories, new_name], [saved_stories, story_title], concurrency_id='story')
         duplicate_button.click(duplicate_story, saved_stories, saved_stories)
@@ -679,7 +707,7 @@ def build_ui(game: Game) -> gr.Blocks:
             close_story, None, [tabs, story_tab], concurrency_id='story'
         ).then(
             load, picked, [chat, story_title, tabs], concurrency_id='story', show_progress_on=saved_stories
-        ).then(loaded, None, [*load_controls, story_tab], queue=False).then(**update_versions)
+        ).then(loaded, None, [*load_controls, story_tab], queue=False).then(**update_below_story)
         stop_load_button.click(stop_load, None, stop_load_button, queue=False)
         # The memory changes as the story is played, so it's read each time the tab opens
         memory_boxes = [note, facts, chapters, lore]
@@ -715,7 +743,7 @@ def build_ui(game: Game) -> gr.Blocks:
         relabeled = [component for component, _ in translated] + [language, interface_language, story_title, chat, lore, idea]
         idea.input(use_idea, idea, [story_name, setting])
         ui.load(show_language, None, relabeled).then(show_provider, provider, provider_boxes)
-        ui.load(**update_versions)
+        ui.load(**update_below_story)
         # Only the player's own pick, a change from code would switch it back and forth
         interface_language.input(switch_language, interface_language, relabeled).then(
             show_provider, provider, provider_boxes).then(show_story, saved_stories, story_outputs).then(**list_quietly)
