@@ -466,10 +466,11 @@ def build_ui(game: Game) -> gr.Blocks:
 
         def busy() -> Any:
             # The box too, or Enter would queue a turn that Stop can't reach
-            return gr.Button(visible=False), gr.Button(interactive=False), gr.Button(visible=True), gr.Textbox(interactive=False)
+            return (gr.Button(visible=False), gr.Button(interactive=False), gr.Button(visible=True), gr.Textbox(interactive=False),
+                    gr.skip(), gr.Button(interactive=False), gr.skip(), gr.Button(interactive=False))
 
         def idle() -> Any:
-            return gr.Button(visible=True), gr.Button(interactive=True), gr.Button(visible=False), gr.Textbox(interactive=True)
+            return gr.Button(visible=True), gr.Button(interactive=True), gr.Button(visible=False), gr.Textbox(interactive=True), *show_versions()
 
         def stop() -> Any:
             # The half-written reply was never saved, so the screen goes back to the save
@@ -539,7 +540,8 @@ def build_ui(game: Game) -> gr.Blocks:
             game.save_ai_settings(name, address, key, model_name, prompt, *numbers)
             gr.Info(game.text('ai_saved'))
 
-        controls = [act_button, continue_button, stop_button, action]
+        version_controls = [versions, earlier_button, version_count, later_button]
+        controls = [act_button, continue_button, stop_button, action, *version_controls]
 
         def play(trigger: Callable, callback: Callable, inputs: Any) -> Any:
             # One story is played at a time, so these never run side by side
@@ -558,11 +560,11 @@ def build_ui(game: Game) -> gr.Blocks:
         # Once more behind the reply, its last words can still arrive after Stop
         stop_button.click(stop, None, [chat, *controls], cancels=playing, queue=False).then(
             lambda: _story_chat(game), None, chat, concurrency_id='story', show_progress='hidden')
-        chat.undo(undo, action, [chat, action], concurrency_id='story')
+        # A turn does it in idle()
+        update_versions = {'fn': show_versions, 'outputs': version_controls, 'queue': False}
+        chat.undo(undo, action, [chat, action], concurrency_id='story').then(**update_versions)
+        start_event.then(**update_versions)
         chat.edit(edit, None, chat, concurrency_id='story')
-        version_controls = [versions, earlier_button, version_count, later_button]
-        # A turn, Undo and Load all end up here
-        chat.change(show_versions, None, version_controls, queue=False, show_progress='hidden', trigger_mode='always_last')
         earlier_button.click(earlier_version, None, [chat, *version_controls], concurrency_id='story')
         later_button.click(later_version, None, [chat, *version_controls], concurrency_id='story')
         # A new story is only saved with its first reply, which can come from Continue or Act
@@ -572,7 +574,8 @@ def build_ui(game: Game) -> gr.Blocks:
         # The downloads are copies made when the story was picked, so make them again after playing
         library_tab.select(lambda name: show_story(name)[1:], saved_stories, story_outputs[1:])
         delete_button.click(ask_to_delete, None, [delete_button, confirm_delete_button], queue=False)
-        confirm_delete_button.click(delete_story, saved_stories, [saved_stories, chat, story_title], concurrency_id='story')
+        confirm_delete_button.click(delete_story, saved_stories, [saved_stories, chat, story_title], concurrency_id='story').then(
+            **update_versions)
         rename_button.click(rename_story, [saved_stories, new_name], [saved_stories, story_title], concurrency_id='story')
         new_name.submit(rename_story, [saved_stories, new_name], [saved_stories, story_title], concurrency_id='story')
         duplicate_button.click(duplicate_story, saved_stories, saved_stories)
@@ -591,7 +594,7 @@ def build_ui(game: Game) -> gr.Blocks:
             close_story, None, [tabs, story_tab], concurrency_id='story'
         ).then(
             load, picked, [chat, story_title, tabs], concurrency_id='story', show_progress_on=saved_stories
-        ).then(loaded, None, [*load_controls, story_tab], queue=False)
+        ).then(loaded, None, [*load_controls, story_tab], queue=False).then(**update_versions)
         stop_load_button.click(stop_load, None, stop_load_button, queue=False)
         # The memory changes as the story is played, so it's read each time the tab opens
         memory_tab.select(show_memory, None, [note, facts, chapters, lore])
@@ -621,6 +624,7 @@ def build_ui(game: Game) -> gr.Blocks:
         relabeled = [component for component, _ in translated] + [language, interface_language, story_title, chat, lore, idea]
         idea.input(use_idea, idea, [story_name, setting])
         ui.load(show_language, None, relabeled).then(show_provider, provider, provider_boxes)
+        ui.load(**update_versions)
         # Only the player's own pick, a change from code would switch it back and forth
         interface_language.input(switch_language, interface_language, relabeled).then(
             show_provider, provider, provider_boxes).then(show_story, saved_stories, story_outputs).then(**list_quietly)

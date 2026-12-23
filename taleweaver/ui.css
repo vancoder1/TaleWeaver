@@ -175,8 +175,10 @@ button[role="tab"][aria-selected="true"] {
 }
 
 /* The story gives them its room, so the action box stays on the screen */
-.gradio-container:has(#versions:not(.hide)) #story {
-    height: calc(100dvh - 375px) !important;
+@media (min-width: 501px) {
+    div:has(#versions:not(.hide)) #story {
+        height: calc(100dvh - 375px) !important;
+    }
 }
 
 #actions {
@@ -214,6 +216,15 @@ input:focus {
 
     #story {
         height: calc(100dvh - 400px) !important;
+    }
+
+    div:has(#versions:not(.hide)) #story {
+        height: calc(100dvh - 445px) !important;
+    }
+
+    #versions button {
+        flex: 1 1 0 !important;
+        min-width: 0 !important;
     }
 
     #action {

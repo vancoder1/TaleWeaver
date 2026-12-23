@@ -438,6 +438,9 @@ class Game:
 
     def retry(self) -> Iterator[List[Dict[str, str]]]:
         story = self._current_story()
+        if self._is_unanswered():
+            yield from self._reply(story.chat, story.messages[:-1], story.messages[-1]['content'], [])
+            return
         if len(story.messages) < 2:
             raise GameError(self.text('error_too_far_back'))
         # The same request again, without the reply it got
@@ -462,6 +465,10 @@ class Game:
 
     def undo(self) -> str:
         story = self._current_story()
+        if self._is_unanswered():
+            action = story.chat[-1]['content']
+            self._change(story, chat=story.chat[:-1], messages=story.messages[:-1])
+            return action
         # Older turns are folded into the memory and can't be taken back out
         if len(story.messages) < 2:
             raise GameError(self.text('error_too_far_back'))
@@ -469,6 +476,11 @@ class Game:
         action = story.chat[-2]['content'] if acted else ''
         self._change(story, chat=story.chat[:-2] if acted else story.chat[:-1], messages=story.messages[:-2], versions=[], version=0)
         return action
+
+    def _is_unanswered(self) -> bool:
+        # An imported chat can end on the player's line
+        messages = self._current_story().messages
+        return bool(messages) and messages[-1]['role'] == 'user'
 
     def edit(self, index: int, text: str) -> None:
         story = self._current_story()
