@@ -396,13 +396,8 @@ def build_ui(game: Game) -> gr.Blocks:
 
         @show_errors
         def import_story(path: str, request: gr.Request, progress: gr.Progress = gr.Progress()) -> Any:
-            def track(pieces: List[Any]) -> Iterator[Any]:
-                for piece in progress.tqdm(pieces, desc=game.text('reading'), unit=''):
-                    if request.session_hash in stopped_reading:
-                        return
-                    yield piece
-
-            name, whole = game.import_story(path, track)
+            track = functools.partial(progress.tqdm, desc=game.text('reading'), unit='')
+            name, whole = game.import_story(path, track, lambda: request.session_hash in stopped_reading)
             if whole:
                 gr.Info(game.text('imported', name=name))
             else:

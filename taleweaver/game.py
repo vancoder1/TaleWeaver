@@ -224,7 +224,7 @@ class Game:
         logger.info(f"Copied story {name} to {story.name}")
         return story.name
 
-    def import_story(self, path: str, track: Callable = iter) -> Tuple[str, bool]:
+    def import_story(self, path: str, track: Callable = iter, stopped: Callable[[], bool] = lambda: False) -> Tuple[str, bool]:
         player = self.selected_character() or self.config.get('character.name')
         try:
             story = read_story(self._read_upload(path, 'error_import'), _file_name(path), player)
@@ -244,35 +244,45 @@ class Game:
             story.messages = self._recent_messages(messages)
             # An undone save has no messages left, but still its memory
             if not story.facts and not story.chapters:
-                whole = self._remember(story, _older_part(messages, len(story.messages)), track)
+                whole = self._remember(story, _older_part(messages, len(story.messages)), track, stopped)
         # Never over a saved story, an import only ever adds one
         story.name = self._free_name(self._stories_dir(), story.name, path)
         story.save(self._stories_dir())
         logger.info(f"Imported story {story.name}")
         return story.name, whole
 
-    def _remember(self, story: Story, messages: List[Dict[str, str]], track: Callable) -> bool:
+    def _remember(self, story: Story, messages: List[Dict[str, str]], track: Callable, stopped: Callable[[], bool]) -> bool:
         pieces = _story_pieces(messages)
+        logger.info(f"Reading {story.name} into its memory, {len(pieces)} pieces")
         read = 0
         for piece in track(pieces[-MAX_IMPORT_PIECES:]):
+            if stopped():
+                break
             try:
-                read += self._read_piece(story, piece)
+                if self._ask_patiently(stopped, fold, 'fold_prompt', story, piece, IMPORT_FACT_CHANGES):
+                    read += 1
+                else:
+                    logger.error("Failed to read a piece, the AI answer wasn't usable")
+                self._ask_patiently(stopped, prune_facts, 'least_facts_prompt', story)
+                self._ask_patiently(stopped, merge_chapters, 'merge_chapters_prompt', story)
             except (openai.APIError, requests.RequestException, ValueError) as e:
                 # The story is still worth having, the next turn needs its end
                 logger.error(f"Failed to read all of {story.name}: {e}")
                 break
-            self._keep_memory_small(story)
         return read == len(pieces)
 
-    def _read_piece(self, story: Story, piece: List[Dict[str, str]]) -> bool:
-        prompt = self.config.get('ai_settings.fold_prompt')
-        for _ in range(LIMIT_TRIES - 1):
+    def _ask_patiently(self, stopped: Callable[[], bool], ask: Callable, prompt: str, *args: Any) -> Any:
+        for tries_left in range(LIMIT_TRIES - 1, -1, -1):
             try:
-                return fold(self.storyteller, prompt, story, piece, IMPORT_FACT_CHANGES)
+                return ask(self.storyteller, self.config.get(f'ai_settings.{prompt}'), *args)
             except openai.RateLimitError as e:
+                if not tries_left:
+                    raise
                 logger.error(f"Failed to read a piece, trying again in {LIMIT_WAIT} seconds: {e}")
-                time.sleep(LIMIT_WAIT)
-        return fold(self.storyteller, prompt, story, piece, IMPORT_FACT_CHANGES)
+                for _ in range(LIMIT_WAIT):
+                    if stopped():
+                        raise
+                    time.sleep(1)
 
     def import_lore(self, path: str) -> int:
         story = self._current_story()
@@ -588,7 +598,7 @@ class Game:
             return
         try:
             folded = fold(self.storyteller, self.config.get('ai_settings.fold_prompt'), story, story.messages[:-recent])
-        except (openai.APIError, requests.RequestException) as e:
+        except (openai.APIError, requests.RequestException, ValueError) as e:
             # Keep the messages and try again after the next turn
             logger.error(f"Failed to fold the story: {e}")
             return
@@ -596,13 +606,14 @@ class Game:
             logger.error("Failed to fold the story, the AI answer wasn't usable")
             return
         story.messages = story.messages[-recent:]
-        self._keep_memory_small(story)
+        self._keep_memory_small()
 
-    def _keep_memory_small(self, story: Story) -> None:
+    def _keep_memory_small(self) -> None:
+        story = self._current_story()
         try:
             prune_facts(self.storyteller, self.config.get('ai_settings.least_facts_prompt'), story)
             merge_chapters(self.storyteller, self.config.get('ai_settings.merge_chapters_prompt'), story)
-        except (openai.APIError, requests.RequestException) as e:
+        except (openai.APIError, requests.RequestException, ValueError) as e:
             # Nothing is lost, it's tried again after the next fold
             logger.error(f"Failed to keep the story memory small: {e}")
 
@@ -817,7 +828,8 @@ def _story_pieces(messages: List[Dict[str, str]]) -> List[List[Dict[str, str]]]:
     pieces = [[]]
     size = 0
     for message in messages:
-        text = message['content']
+        # A broken character from another app can't be sent, it becomes a ?
+        text = message['content'].encode('utf-8', 'replace').decode('utf-8')
         # KoboldAI and NovelAI keep a whole story in one
         for start in range(0, len(text), MAX_PIECE_CHARS):
             part = text[start:start + MAX_PIECE_CHARS]
