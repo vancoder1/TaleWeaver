@@ -66,6 +66,7 @@
     "story_info": "Ultima partita {date}, {replies} risposte",
     "story_trashed": "{name} ora è in {folder}.",
     "translating": "Traduzione",
+    "loading_stopped": "Interrotto. La storia resta com'era, e il prossimo caricamento riprenderà da qui.",
     "imported": "{name} importata.",
 
     "character": "Personaggio",

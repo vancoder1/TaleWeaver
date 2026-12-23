@@ -66,6 +66,7 @@
     "story_info": "最終プレイ {date}、返信 {replies} 件",
     "story_trashed": "{name} を {folder} に移しました。",
     "translating": "翻訳中",
+    "loading_stopped": "停止しました。物語は元のままで、次に読み込むとここから続きます。",
     "imported": "{name} を読み込みました。",
 
     "character": "キャラクター",

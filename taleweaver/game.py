@@ -13,7 +13,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 import openai
 import requests
 from deep_translator import GoogleTranslator
-from deep_translator.exceptions import LanguageNotSupportedException, NotValidLength, RequestError, TooManyRequests, TranslationNotFound
+from deep_translator.exceptions import InvalidSourceOrTargetLanguage, LanguageNotSupportedException, NotValidLength, RequestError, TooManyRequests, TranslationNotFound
 
 from taleweaver.character import PICTURE_ERRORS, Character, character_exists, delete_character, list_characters, picture_path, remove_picture, save_picture
 from taleweaver.config import SAVE_LOCK, Config
@@ -32,7 +32,7 @@ OLLAMA = 'Ollama'
 # deep-translator has no timeout of its own and can hang on a bad connection
 TRANSLATION_TIMEOUT = 20
 TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError,
-                      UnicodeError, LanguageNotSupportedException)
+                      UnicodeError, LanguageNotSupportedException, InvalidSourceOrTargetLanguage)
 # Google's address takes about 9 KB, a byte is at most 3 characters in it
 TRANSLATION_PIECE_BYTES = 2700
 # 65 to 135 KB, more is a whole book that would take minutes of requests
@@ -61,6 +61,8 @@ class Game:
     def __init__(self, config: Config):
         self.config = config
         self.story: Optional[Story] = None
+        # Lines of each story whose Load was cut off, the next one goes on from there
+        self.translated: Dict[str, Dict[Tuple[str, str, str], str]] = {}
         self.texts = Texts()
         # The provider whose saved address can't be used, the page tells the player
         self.bad_address: Optional[str] = None
@@ -312,8 +314,9 @@ class Game:
         story = self._load_story(name)
         language_code = self._language_code(language)
         if story.language != language_code:
+            done = self.translated.setdefault(name, {})
             try:
-                story.chat = [self._translate_message(message, story.language, language_code) for message in track(story.chat)]
+                story.chat = [self._translate_message(message, story.language, language_code, done) for message in track(story.chat)]
             except TRANSLATION_ERRORS as e:
                 # Half a translation would leave the story mixed, so keep it as it was
                 logger.error(f"Failed to translate story {name}: {e}")
@@ -322,6 +325,7 @@ class Game:
             # The backstory can be saved while a long story is translated
             story.character = self._load_story(name).character
             story.save(self._stories_dir())
+            del self.translated[name]
         if not story.character:
             story.character = self._old_story_character()
         self.story = story
@@ -481,12 +485,22 @@ class Game:
         if storyteller.cut_off:
             reply = _trim_unfinished(reply)
         # Only now, so a failed or stopped reply leaves the story as it was
-        line = {'role': 'assistant', 'content': self._translate(reply, 'en', story.language)}
-        # The same text back is a reply already written in the player's language
-        if line['content'] != reply:
-            line['original'] = {'language': 'en', 'content': reply}
-        self._change(story, chat=chat + [line], messages=messages + [{'role': 'assistant', 'content': reply}])
+        self._change(story, chat=chat + [self._reply_line(reply, story.language)], messages=messages + [{'role': 'assistant', 'content': reply}])
         yield story.chat
+
+    def _reply_line(self, reply: str, language: str) -> Dict[str, Any]:
+        line = {'role': 'assistant', 'content': reply}
+        if language == 'en':
+            return line
+        original = {'language': 'en', 'content': reply}
+        try:
+            translated = self._translate_or_raise(reply, 'en', language)
+        except TRANSLATION_ERRORS as e:
+            # Shown in English for now, another Load can still translate it
+            logger.error(f"Failed to translate a reply to {language}: {e}")
+            return {**line, 'original': original}
+        # The same text back is a reply already written in the player's language
+        return line if translated == reply else {**line, 'content': translated, 'original': original}
 
     def _tell(self, storyteller: Union[Storyteller, OllamaStoryteller], messages: List[Dict[str, str]],
               chat: List[Dict[str, str]]) -> Iterator[str]:
@@ -606,13 +620,15 @@ class Game:
         # Google drops the line breaks around it, they keep the paragraphs apart
         return piece[:len(piece) - len(piece.lstrip())] + translated + piece[len(piece.rstrip()):]
 
-    def _translate_message(self, message: Dict[str, Any], source: str, target: str) -> Dict[str, Any]:
+    def _translate_message(self, message: Dict[str, Any], source: str, target: str, done: Dict[Tuple[str, str, str], str]) -> Dict[str, Any]:
         # Each machine translation loses a little, so it's always made from the original
         original = message.get('original') or {'language': source, 'content': message['content']}
         if original['language'] == target:
             return {'role': message['role'], 'content': original['content']}
-        translated = self._translate_or_raise(original['content'], original['language'], target)
-        return {'role': message['role'], 'content': translated, 'original': original}
+        line = (original['content'], original['language'], target)
+        if line not in done:
+            done[line] = self._translate_or_raise(*line)
+        return {'role': message['role'], 'content': done[line], 'original': original}
 
     def _load_story(self, name: str) -> Story:
         if not name or not is_valid_name(name):

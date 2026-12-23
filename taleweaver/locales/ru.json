@@ -66,6 +66,7 @@
     "story_info": "Последняя игра: {date}, ответов: {replies}",
     "story_trashed": "{name} теперь в {folder}.",
     "translating": "Перевод",
+    "loading_stopped": "Остановлено. История осталась прежней, следующая загрузка продолжит с этого места.",
     "imported": "Импортировано: {name}.",
 
     "character": "Персонаж",
