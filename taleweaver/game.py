@@ -38,7 +38,7 @@ TRANSLATION_ERRORS = (*GOOGLE_ERRORS, NotValidLength, UnicodeError, LanguageNotS
 GOOGLE_PAUSE = 10 * 60
 # A slow PC can take minutes to load the model and translate
 MODEL_TIMEOUT = 5 * 60
-# Enough to tell who they are, an imported card can be a few pages and goes along with every line
+# Sent along with every line, and an imported card can be pages long
 MAX_HERO_CHARS = 500
 # Google's address takes about 9 KB, a byte is at most 3 characters in it
 TRANSLATION_PIECE_BYTES = 2700
@@ -324,6 +324,7 @@ class Game:
     def load(self, name: str, language: str, track: Callable = iter) -> None:
         story = self._load_story(name)
         language_code = self._language_code(language)
+        story.character = story.character or self._old_story_character()
         if story.language != language_code:
             done = self.translated.setdefault(name, {})
             try:
@@ -334,11 +335,9 @@ class Game:
                 raise GameError(self.text('error_translation'))
             story.language = language_code
             # The backstory can be saved while a long story is translated
-            story.character = self._load_story(name).character
+            story.character = self._load_story(name).character or story.character
             story.save(self._stories_dir())
             del self.translated[name]
-        if not story.character:
-            story.character = self._old_story_character()
         self.story = story
         logger.info(f"Loaded story {name}")
 
@@ -657,9 +656,7 @@ class Game:
     def _translate_with_model(self, words: str, target: str, hero: Dict[str, str]) -> str:
         language = next((name for name, code in self.config.get('game_options.languages').items() if code == target), target)
         prompt = self.config.get('ai_settings.translate_prompt').replace('{language}', language)
-        # Empty in saves from before characters
-        if hero:
-            prompt = f"Main character: {hero['name']}. {hero['backstory'][:MAX_HERO_CHARS]}\n\n{prompt}"
+        prompt = f"Main character: {hero['name']}. {hero['backstory'][:MAX_HERO_CHARS]}\n\n{prompt}"
         storyteller = self.storyteller
         try:
             translated = _call_with_timeout(lambda: storyteller.tell(prompt, [{'role': 'user', 'content': words}]), MODEL_TIMEOUT)
