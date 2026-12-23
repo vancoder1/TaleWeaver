@@ -285,10 +285,9 @@ def _is_disabled(entry: Dict[str, Any]) -> bool:
 
 
 def _keys(value: Any) -> List[str]:
-    # AI Dungeon and Kobold write them as one string with commas
-    if isinstance(value, str):
-        return value.split(',')
-    return [key for key in _list(value) if isinstance(key, str)]
+    # AI Dungeon and Kobold write them as one string with commas, and so does the Memory tab
+    keys = [value] if isinstance(value, str) else [key for key in _list(value) if isinstance(key, str)]
+    return ','.join(keys).split(',')
 
 
 def _opening(text: str) -> List[Dict[str, str]]:
