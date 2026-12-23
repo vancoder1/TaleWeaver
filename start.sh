@@ -36,14 +36,19 @@ fi
 echo "Installing requirements from requirements.txt"
 uv pip install --python .venv/bin/python -r requirements.txt || { echo "Failed to install requirements."; exit 1; }
 
-# Download the offline model if Ollama is installed
-if command -v ollama >/dev/null 2>&1; then
+# Download the offline model if Ollama is installed, an online provider doesn't need it
+PROVIDER=$(.venv/bin/python -c "from taleweaver.config import Config; print(Config().get('ai_settings.provider'))")
+if [ -n "$PROVIDER" ] && [ "$PROVIDER" != "Ollama" ]; then
+    echo "Playing with $PROVIDER"
+elif command -v ollama >/dev/null 2>&1; then
     OLLAMA_MODEL=$(.venv/bin/python -c "from taleweaver.config import Config; print(Config().get('ai_settings.providers.Ollama.model'))")
     if [ -z "$OLLAMA_MODEL" ]; then
         echo "Failed to read the offline model from config/config.json."
+    elif ! ollama list >/dev/null 2>&1; then
+        echo "Ollama isn't running. Start it to play offline, or pick an online provider in the settings."
     elif ! ollama show "$OLLAMA_MODEL" >/dev/null 2>&1; then
         echo "Downloading the offline model $OLLAMA_MODEL, this can take a while"
-        ollama pull "$OLLAMA_MODEL" || echo "Failed to download $OLLAMA_MODEL. Make sure Ollama is running, or pick an online provider in the settings."
+        ollama pull "$OLLAMA_MODEL" || echo "Failed to download $OLLAMA_MODEL. Try again later, or pick an online provider in the settings."
     fi
 else
     echo "Ollama is not installed. Get it from https://ollama.com to play offline, or pick an online provider in the settings."
