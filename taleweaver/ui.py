@@ -453,10 +453,11 @@ class Page:
             event.then(self.played, None, [self.chat, *controls], **quietly)
             return event
 
+        # Waits its turn first, so what is sent meanwhile still goes to the old story
+        picked = [gr.State() for _ in range(4)]
         start_event = self.start_button.click(
-            self.start, [self.story_name, self.setting, self.language, self.play_as],
-            [self.chat, self.story_title, self.tabs],
-            concurrency_id='story')
+            self.wait_to_start, [self.story_name, self.setting, self.language, self.play_as], picked, concurrency_id='story'
+        ).then(self.start, picked, [self.chat, self.story_title, self.tabs], concurrency_id='story')
         playing = [
             play(start_event.success, self.continue_story, None),
             play(self.act_button.click, self.act, self.action),
@@ -588,6 +589,9 @@ class Page:
         if not number:
             return gr.skip(), gr.skip()
         return self.game.text(f'idea_{number}_name'), self.game.text(f'idea_{number}_setting')
+
+    def wait_to_start(self, *picked: str) -> Any:
+        return picked
 
     @_show_errors
     def start(self, name: str, story_setting: str, story_language: str, character_name: str, request: gr.Request) -> Any:
