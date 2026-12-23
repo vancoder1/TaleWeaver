@@ -79,8 +79,8 @@ def _story_title(game: Game) -> str:
 
 def _story_chat(game: Game) -> gr.Chatbot:
     if not game.story:
-        return gr.Chatbot(value=[], type='messages', placeholder=game.text('empty_story'))
-    return gr.Chatbot(value=_with_setting(game, game.story.chat), type='messages')
+        return gr.Chatbot(value=[], type='messages', placeholder=game.text('empty_story'), feedback_options=[game.text('branch')])
+    return gr.Chatbot(value=_with_setting(game, game.story.chat), type='messages', feedback_options=[game.text('branch')])
 
 
 def _with_setting(game: Game, chat: List[Any]) -> List[Any]:
@@ -150,6 +150,8 @@ def build_ui(game: Game) -> gr.Blocks:
     stopped = set()
     # And the ones where it was clicked while an imported story was read
     stopped_reading = set()
+    # And where it was clicked while a new story was made from an old line
+    stopped_branches = set()
 
     def say(component: Any, **keys: str) -> Any:
         # Kept, so switching the language can put the same words in another one
@@ -455,6 +457,17 @@ def build_ui(game: Game) -> gr.Blocks:
             return _with_setting(game, game.story.chat), undone if undone and not draft.strip() else gr.skip()
 
         @show_errors
+        def branch(index: int, request: gr.Request, progress: gr.Progress = gr.Progress()) -> Any:
+            old_name = game.story.name
+            track = functools.partial(progress.tqdm, desc=game.text('reading'), unit='')
+            whole = game.branch(index, track, lambda: request.session_hash in stopped_branches)
+            if whole:
+                gr.Info(game.text('branched', name=game.story.name, old=old_name))
+            elif whole is False:
+                gr.Warning(game.text('branched_partly', name=game.story.name))
+            return _story_chat(game), _story_title(game)
+
+        @show_errors
         def edit(data: gr.EditData) -> Any:
             if data.index == 0:
                 game.edit_setting(data.value)
@@ -472,7 +485,13 @@ def build_ui(game: Game) -> gr.Blocks:
         def idle() -> Any:
             return gr.Button(visible=True), gr.Button(interactive=True), gr.Button(visible=False), gr.Textbox(interactive=True), *show_versions()
 
-        def stop() -> Any:
+        def pick_line(data: gr.LikeData, request: gr.Request) -> Any:
+            stopped_branches.discard(request.session_hash)
+            # The page has the setting as its first line
+            return data.index - 1, *busy()
+
+        def stop(request: gr.Request) -> Any:
+            stopped_branches.add(request.session_hash)
             # The half-written reply was never saved, so the screen goes back to the save
             return (_story_chat(game), *idle())
 
@@ -565,6 +584,10 @@ def build_ui(game: Game) -> gr.Blocks:
         chat.undo(undo, action, [chat, action], concurrency_id='story').then(**update_versions)
         start_event.then(**update_versions)
         chat.edit(edit, None, chat, concurrency_id='story')
+        picked_line = gr.State()
+        # Gradio calls it a like, the button says what it does
+        chat.like(pick_line, None, [picked_line, *controls], queue=False).then(
+            branch, picked_line, [chat, story_title], concurrency_id='story').then(idle, None, controls, queue=False)
         earlier_button.click(earlier_version, None, [chat, *version_controls], concurrency_id='story')
         later_button.click(later_version, None, [chat, *version_controls], concurrency_id='story')
         # A new story is only saved with its first reply, which can come from Continue or Act

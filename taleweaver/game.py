@@ -255,6 +255,41 @@ class Game:
         logger.info(f"Copied story {name} to {story.name}")
         return story.name
 
+    def branch(self, index: int, track: Callable = iter, stopped: Callable[[], bool] = lambda: False) -> Optional[bool]:
+        story = self._current_story()
+        # The story already goes on from its last line
+        if index >= len(story.chat) - 1:
+            return None
+        new_story = replace(story, name=free_name(self._stories_dir(), story.name), chat=story.chat[:index + 1], versions=[], version=0)
+        message_index = self._message_index(index)
+        whole = True
+        if message_index is not None:
+            # The memory is from before this line, so it still fits
+            new_story.messages = story.messages[:message_index + 1]
+        else:
+            whole = self._read_again(new_story, track, stopped)
+            if stopped():
+                return None
+        new_story.save(self._stories_dir())
+        self.story = new_story
+        logger.info(f"Started {new_story.name} from line {index} of {story.name}")
+        return whole
+
+    def _read_again(self, story: Story, track: Callable, stopped: Callable[[], bool]) -> bool:
+        # The memory knows what comes later, so it's made again from the chat
+        story.facts = []
+        story.chapters = []
+        recent = self.config.get('ai_settings.recent_messages')
+        messages = self._messages_from_chat(story.chat[:-recent] + [self._with_english(line, story) for line in story.chat[-recent:]])
+        story.messages = self._recent_messages(messages)
+        return self._remember(story, _older_part(messages, len(story.messages)), track, stopped)
+
+    def _with_english(self, line: Dict[str, Any], story: Story) -> Dict[str, Any]:
+        # The player's own lines only have a translation while the game master still sees them
+        if story.language == 'en' or line.get('original', {}).get('language') == 'en':
+            return line
+        return {**line, 'content': self._translate(line['content'], story.language, 'en')}
+
     def import_story(self, path: str, track: Callable = iter, stopped: Callable[[], bool] = lambda: False) -> Tuple[str, bool]:
         player = self.selected_character() or self.config.get('character.name')
         try:

@@ -82,6 +82,35 @@ button[role="tab"][aria-selected="true"] {
     opacity: 1;
 }
 
+/* Gradio hides it behind a flag that only opens on hover */
+#story .extra-feedback > button {
+    display: none;
+}
+
+#story .extra-feedback .extra-feedback-options {
+    display: flex;
+    position: static;
+    padding: 0;
+}
+
+#story .extra-feedback-option {
+    border: none;
+    background: transparent;
+    font-family: var(--font);
+    font-weight: normal !important;
+    color: var(--body-text-color-subdued);
+}
+
+#story .extra-feedback-option:hover {
+    color: var(--body-text-color);
+}
+
+/* The story already goes on from its last line */
+#story .message-row:last-child .extra-feedback,
+#story .message-row:last-child .message-buttons button:has(+ .extra-feedback)::after {
+    display: none;
+}
+
 /* A phone has no hover, so there they always show */
 @media (hover: none) {
     #story .message-buttons {
