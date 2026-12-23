@@ -372,9 +372,7 @@ class Game:
             if entry not in story.lore and entry not in added:
                 added.append(entry)
         # Added to the story's own notes, never in their place
-        story.lore = story.lore + added
-        if story.chat:
-            story.save(self._stories_dir())
+        self._change(story, lore=story.lore + added)
         logger.info(f"Imported {len(added)} world notes into {story.name}")
         return len(added)
 
@@ -558,16 +556,14 @@ class Game:
         story = self._current_story()
         if not setting.strip():
             return
-        # A new story is only saved with its first reply
-        if story.chat:
-            self._change(story, setting=setting)
-        else:
-            story.setting = setting
+        self._change(story, setting=setting)
 
     def _change(self, story: Story, **changes: Any) -> None:
         with SAVE_LOCK:
             # Saved first, so after a failed save the same thing can be tried again
-            replace(story, **changes).save(self._stories_dir())
+            # A new story is only saved with its first reply
+            if story.chat or 'chat' in changes:
+                replace(story, **changes).save(self._stories_dir())
             for key, value in changes.items():
                 setattr(story, key, value)
 
@@ -587,13 +583,13 @@ class Game:
 
     def save_memory(self, note: str, facts: List[str], chapters: List[str], lore: List[Tuple[str, str]]) -> None:
         story = self._current_story()
-        story.note = note.strip()
-        story.facts = [fact.strip() for fact in facts if fact.strip()]
-        story.chapters = [chapter.strip() for chapter in chapters if chapter.strip()]
-        story.lore = [lore_entry(keys.split(','), text) for keys, text in lore if text.strip()]
-        # A new story is only saved with its first reply
-        if story.chat:
-            story.save(self._stories_dir())
+        self._change(
+            story,
+            note=note.strip(),
+            facts=[fact.strip() for fact in facts if fact.strip()],
+            chapters=[chapter.strip() for chapter in chapters if chapter.strip()],
+            lore=[lore_entry(keys.split(','), text) for keys, text in lore if text.strip()],
+        )
         logger.info(f"Saved the memory of {story.name}")
 
     def save_character(self, name: str, backstory: str, picture: Optional[str]) -> None:

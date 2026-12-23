@@ -136,6 +136,17 @@ def _context_text(game: Game) -> str:
     return f"{words}\n\n{parts}"
 
 
+def _check_memory(game: Game, shown: Optional[Tuple[str, str, str]]) -> None:
+    # A turn or a story loaded in another browser tab would be overwritten with old memory
+    if game.story and shown != _memory_version(game):
+        raise GameError(game.text('error_memory_changed'))
+
+
+def _memory_version(game: Game) -> Tuple[str, str, str]:
+    _, facts, chapters = _memory_texts(game)
+    return game.story.name, facts, chapters
+
+
 def _lore_rows(lore: List[Dict[str, Any]]) -> List[List[str]]:
     return [[', '.join(entry['keys']), entry['text']] for entry in lore]
 
@@ -392,10 +403,11 @@ def build_ui(game: Game) -> gr.Blocks:
             # Nothing to edit until a story is loaded
             texts = _memory_texts(game) if game.story else ('', '', '')
             boxes = [gr.Textbox(value=text, interactive=bool(game.story)) for text in texts]
-            return *boxes, gr.Dataframe(value=_lore_table(game), interactive=bool(game.story)), _context_text(game)
+            return *boxes, gr.Dataframe(value=_lore_table(game), interactive=bool(game.story)), _context_text(game), _memory_version(game) if game.story else None
 
         @show_errors
-        def save_memory(story_note: str, story_facts: str, story_chapters: str, story_lore: Any) -> Any:
+        def save_memory(story_note: str, story_facts: str, story_chapters: str, story_lore: Any, shown: Any) -> Any:
+            _check_memory(game, shown)
             # A row added in the browser can come with empty cells
             rows = [(keys or '', text or '') for keys, text in story_lore]
             game.save_memory(story_note, story_facts.splitlines(), re.split(r'\n\s*\n', story_chapters), rows)
@@ -561,13 +573,15 @@ def build_ui(game: Game) -> gr.Blocks:
             return gr.Dropdown(choices=game.characters(), value=name), gr.Dropdown(choices=game.characters(), value=name)
 
         @show_errors
-        def import_lore(path: str, story_lore: Any) -> Any:
+        def import_lore(path: str, story_lore: Any, shown: Any) -> Any:
+            _check_memory(game, shown)
             count = game.import_lore(path)
             gr.Info(game.text('lore_added', count=count))
             # What was typed and not saved yet stays
             typed = [row for row in story_lore if any(row)]
-            added = game.story.lore[len(game.story.lore) - count:]
-            return gr.Dataframe(value=_lore_table(game, typed + _lore_rows(added))), _context_text(game)
+            added = _lore_rows(game.story.lore[len(game.story.lore) - count:])
+            rows = typed + [row for row in added if row not in typed]
+            return gr.Dataframe(value=_lore_table(game, rows)), _context_text(game)
 
         def new_character() -> Any:
             return gr.Dropdown(value=None), None, '', ''
@@ -669,9 +683,14 @@ def build_ui(game: Game) -> gr.Blocks:
         stop_load_button.click(stop_load, None, stop_load_button, queue=False)
         # The memory changes as the story is played, so it's read each time the tab opens
         memory_boxes = [note, facts, chapters, lore]
-        memory_tab.select(show_memory, None, [*memory_boxes, context])
-        save_memory_button.click(save_memory, memory_boxes, [*memory_boxes, context], concurrency_id='story')
-        import_lore_button.upload(import_lore, [import_lore_button, lore], [lore, context], concurrency_id='story')
+        shown_memory = gr.State()
+        # Behind a reply, it can fold old turns into the memory first
+        memory_tab.select(show_memory, None, [*memory_boxes, context, shown_memory], concurrency_id='story')
+        save_memory_button.click(save_memory, [*memory_boxes, shown_memory], [*memory_boxes, context, shown_memory], concurrency_id='story')
+        # Save has to wait for the new rows, or it would drop them
+        import_lore_button.upload(lambda: gr.Button(interactive=False), None, save_memory_button, queue=False).then(
+            import_lore, [import_lore_button, lore, shown_memory], [lore, context], concurrency_id='story').then(
+            lambda: gr.Button(interactive=True), None, save_memory_button, queue=False)
         characters_tab.select(show_characters, [characters, play_as], [characters, play_as])
         library_tab.select(show_characters, [characters, play_as], [characters, play_as])
         characters.change(show_character, characters,

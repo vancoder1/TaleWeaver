@@ -129,6 +129,7 @@
     "error_import_lore": "In dieser Datei sind keine Weltnotizen. Unterstützt werden SillyTavern World Info, NovelAI-Lorebooks, AI Dungeon Story Cards und Charakterkarten mit Lorebook.",
     "error_import_character": "Diese Datei ist keine Charakterkarte. Unterstützt werden Karten als PNG, JSON und CHARX.",
     "error_no_story": "Starte oder lade zuerst eine Geschichte.",
+    "error_memory_changed": "Die Geschichte ging weiter, seit dieser Tab geöffnet wurde, deshalb wurde nichts geändert. Kopiere deinen Text, öffne einen anderen Tab und komm zurück, um das neue Gedächtnis zu sehen.",
     "error_too_far_back": "Weiter zurück gehen Wiederholen und Rückgängig nicht, der ältere Teil ist schon im Gedächtnis des Spielleiters.",
     "error_character_name": "Der Name der Figur darf bis zu 50 Buchstaben, Zahlen, Leerzeichen und Bindestriche enthalten.",
     "error_character_not_found": "Wähle eine Figur zum Spielen oder erstelle eine unter Figuren.",
