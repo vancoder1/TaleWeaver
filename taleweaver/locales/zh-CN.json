@@ -102,6 +102,7 @@
     "error_ai_settings": "请先选择服务商、服务器地址和模型。",
     "error_address": "服务器地址看起来不对。它应以 http:// 或 https:// 开头，YOUR_ 的部分要换成你自己的值。",
     "address_broken": "为 {provider} 保存的服务器地址似乎不正确，游戏暂时使用 Ollama。请在设置中修改地址。",
+    "address_broken_ollama": "为 Ollama 保存的服务器地址似乎不正确，游戏暂时使用 {address}。请在设置中修改。",
     "error_ai_generation": "游戏主持人没能回应，请再试一次。",
     "error_story_name": "故事名称最多 50 个字符，可以用文字、数字、空格和连字符。",
     "error_story_exists": "已经有同名的故事了。请读取它，或者换一个名称。",

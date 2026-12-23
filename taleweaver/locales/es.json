@@ -102,6 +102,7 @@
     "error_ai_settings": "Primero elige un proveedor, una dirección del servidor y un modelo.",
     "error_address": "Esa dirección del servidor no parece correcta. Empieza por http:// o https://, y la parte YOUR_ necesita tu propio valor.",
     "address_broken": "La dirección del servidor guardada para {provider} no parece correcta, así que por ahora el juego usa Ollama. Corrígela en Ajustes.",
+    "address_broken_ollama": "La dirección del servidor guardada para Ollama no parece correcta, así que por ahora el juego usa {address}. Corrígela en Ajustes.",
     "error_ai_generation": "El narrador no pudo responder. Inténtalo de nuevo.",
     "error_story_name": "Usa hasta 50 letras, números, espacios y guiones en el nombre de la historia.",
     "error_story_exists": "Ya hay una historia con ese nombre. Cárgala o elige otro nombre.",
