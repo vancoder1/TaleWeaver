@@ -1,7 +1,6 @@
 import functools
 import os
 import re
-import threading
 import time
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
@@ -43,6 +42,10 @@ IDEAS = 6
 MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
 # Straight, curly, German, French and Japanese quotes, only shown in bold, never saved like that
 DIALOGUE = r'"[^"\n]+"|“[^”\n]+”|„[^“\n]+“|«[^»\n]+»|「[^」\n]+」|『[^』\n]+』'
+
+
+class LoadStopped(Exception):
+    pass
 
 
 def _error_text(game: Game, e: Exception) -> str:
@@ -141,7 +144,8 @@ def build_ui(game: Game) -> gr.Blocks:
     languages = game.config.get('game_options.languages')
     # Every component with words on it and the text keys of those words
     translated = []
-    stop_clicked = threading.Event()
+    # The pages where Stop was clicked during a Load
+    stopped = set()
 
     def say(component: Any, **keys: str) -> Any:
         # Kept, so switching the language can put the same words in another one
@@ -292,45 +296,50 @@ def build_ui(game: Game) -> gr.Blocks:
         def pick_story(name: str) -> Any:
             return gr.Dropdown(choices=game.list_stories(), value=name)
 
-        def loading() -> Any:
-            stop_clicked.clear()
-            # A turn sent meanwhile would land in the loaded story
-            return gr.Button(visible=False), gr.Button(visible=True, interactive=True), gr.Tab(interactive=False), gr.Tab(interactive=False)
+        def loading(request: gr.Request) -> Any:
+            stopped.discard(request.session_hash)
+            return gr.Button(visible=False), gr.Button(visible=True, interactive=True)
+
+        def lock_story() -> Any:
+            # A turn sent while the story loads would land in the loaded one
+            return gr.Tab(interactive=False), gr.Tab(interactive=False)
 
         def loaded() -> Any:
             return gr.Button(visible=True), gr.Button(visible=False), gr.Tab(interactive=True), gr.Tab(interactive=True)
 
-        def stop_load() -> Any:
-            stop_clicked.set()
+        def stop_load(request: gr.Request) -> Any:
+            stopped.add(request.session_hash)
             # The line being translated still has to come back
             return gr.Button(interactive=False)
 
         @show_errors
-        def load(name: str, story_language: str, progress: gr.Progress = gr.Progress()) -> Any:
+        def load(name: str, story_language: str, request: gr.Request, progress: gr.Progress = gr.Progress()) -> Any:
             def track(lines: List[Any]) -> Iterator[Any]:
                 for line in progress.tqdm(lines, desc=game.text('translating'), unit=''):
-                    if stop_clicked.is_set():
-                        raise GameError(game.text('loading_stopped'))
                     yield line
+                    # After each line, so the last one can be stopped too
+                    if request.session_hash in stopped:
+                        raise LoadStopped
 
             try:
                 game.load(name, story_language, track)
-            except GameError as e:
-                if not stop_clicked.is_set():
-                    raise
-                # The player asked for it, so it isn't shown as an error
-                gr.Info(str(e))
+            except LoadStopped:
+                gr.Info(game.text('loading_stopped'))
                 return gr.skip(), gr.skip(), gr.skip()
             return _story_chat(game), _story_title(game), gr.Tabs(selected='play')
 
-        @show_errors
         def show_story(name: str) -> Any:
             delete_buttons = gr.Button(visible=True), gr.Button(visible=False)
             if not name:
                 return gr.skip(), '', '', None, None, *delete_buttons
-            # Picking a story only shows its language, translating waits for Load
-            return (game.story_language(name) or gr.skip(), _story_info(game, name), name,
-                    game.export_story(name), game.export_text(name), *delete_buttons)
+            try:
+                # Picking a story only shows its language, translating waits for Load
+                return (game.story_language(name) or gr.skip(), _story_info(game, name), name,
+                        game.export_story(name), game.export_text(name), *delete_buttons)
+            except (GameError, OSError) as e:
+                # Emptied, or Download would still give the story picked before
+                gr.Warning(_error_text(game, e))
+                return gr.skip(), '', '', None, None, *delete_buttons
 
         def show_memory() -> Any:
             # Nothing to edit until a story is loaded
@@ -508,7 +517,10 @@ def build_ui(game: Game) -> gr.Blocks:
         import_button.upload(import_story, import_button, saved_stories)
         # A long story takes a while to translate, the progress shows over the saved story
         load_controls = [load_button, stop_load_button, story_tab, memory_tab]
-        load_button.click(loading, None, load_controls, queue=False).then(
+        load_button.click(loading, None, [load_button, stop_load_button], queue=False).then(
+            # Waits for a running reply, until then it can still be read and stopped
+            lock_story, None, [story_tab, memory_tab], concurrency_id='story'
+        ).then(
             load, [saved_stories, language], [chat, story_title, tabs], concurrency_id='story', show_progress_on=saved_stories
         ).then(loaded, None, load_controls, queue=False)
         stop_load_button.click(stop_load, None, stop_load_button, queue=False)
