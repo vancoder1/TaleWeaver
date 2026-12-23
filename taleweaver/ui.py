@@ -136,11 +136,15 @@ def _context_text(game: Game) -> str:
     return f"{words}\n\n{parts}"
 
 
-def _lore_table(game: Game) -> Dict[str, Any]:
-    lore = game.memory()[3] if game.story else []
+def _lore_rows(lore: List[Dict[str, Any]]) -> List[List[str]]:
+    return [[', '.join(entry['keys']), entry['text']] for entry in lore]
+
+
+def _lore_table(game: Game, rows: Optional[List[List[str]]] = None) -> Dict[str, Any]:
+    if rows is None:
+        rows = _lore_rows(game.memory()[3]) if game.story else []
     # An empty row to type the first one in
-    rows = [[', '.join(entry['keys']), entry['text']] for entry in lore] or [['', '']]
-    return {'data': rows, 'headers': [game.text('lore_keys'), game.text('lore_text')]}
+    return {'data': rows or [['', '']], 'headers': [game.text('lore_keys'), game.text('lore_text')]}
 
 
 def _key_placeholder(game: Game, provider: str) -> str:
@@ -557,10 +561,13 @@ def build_ui(game: Game) -> gr.Blocks:
             return gr.Dropdown(choices=game.characters(), value=name), gr.Dropdown(choices=game.characters(), value=name)
 
         @show_errors
-        def import_lore(path: str) -> Any:
+        def import_lore(path: str, story_lore: Any) -> Any:
             count = game.import_lore(path)
             gr.Info(game.text('lore_added', count=count))
-            return show_memory()
+            # What was typed and not saved yet stays
+            typed = [row for row in story_lore if any(row)]
+            added = game.story.lore[len(game.story.lore) - count:]
+            return gr.Dataframe(value=_lore_table(game, typed + _lore_rows(added))), _context_text(game)
 
         def new_character() -> Any:
             return gr.Dropdown(value=None), None, '', ''
@@ -664,7 +671,7 @@ def build_ui(game: Game) -> gr.Blocks:
         memory_boxes = [note, facts, chapters, lore]
         memory_tab.select(show_memory, None, [*memory_boxes, context])
         save_memory_button.click(save_memory, memory_boxes, [*memory_boxes, context], concurrency_id='story')
-        import_lore_button.upload(import_lore, import_lore_button, [*memory_boxes, context], concurrency_id='story')
+        import_lore_button.upload(import_lore, [import_lore_button, lore], [lore, context], concurrency_id='story')
         characters_tab.select(show_characters, [characters, play_as], [characters, play_as])
         library_tab.select(show_characters, [characters, play_as], [characters, play_as])
         characters.change(show_character, characters,
