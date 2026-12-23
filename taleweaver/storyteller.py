@@ -40,10 +40,11 @@ def _get_list(url: str, headers: Dict[str, str], key: str, name: str) -> List[st
 
 
 class Storyteller:
-    def __init__(self, base_url: str, api_key: str, model: str, extra_body: Dict[str, Any]):
+    def __init__(self, base_url: str, api_key: str, model: str, extra_body: Dict[str, Any], reply_options: Dict[str, float]):
         self.model = model
         # Settings only that model knows, Google's sit in an extra_body of their own inside this one
         self.extra_body = extra_body
+        self.reply_options = reply_options
         self.client = self._initialize_client(base_url, api_key)
 
     def _initialize_client(self, base_url: str, api_key: str) -> OpenAI:
@@ -60,7 +61,7 @@ class Storyteller:
 
     def stream(self, system_prompt: str, messages: List[Dict[str, str]]) -> Iterator[str]:
         self.cut_off = False
-        for response in self._ask(system_prompt, messages, stream=True):
+        for response in self._ask(system_prompt, messages, stream=True, **self.reply_options):
             if response:
                 yield from self._read(response)
             else:
@@ -104,11 +105,11 @@ class Storyteller:
 
 
 class OllamaStoryteller:
-    def __init__(self, base_url: str, model: str, options: Dict[str, Any], reply_tokens: int):
+    def __init__(self, base_url: str, model: str, options: Dict[str, Any], reply_options: Dict[str, float]):
         self.base_url = base_url.rstrip('/')
         self.model = model
         self.options = options
-        self.reply_tokens = reply_tokens
+        self.reply_options = reply_options
 
     def tell(self, system_prompt: str, messages: List[Dict[str, str]], schema: Optional[Dict[str, Any]] = None) -> str:
         body = self._request_body(system_prompt, messages, False)
@@ -123,8 +124,8 @@ class OllamaStoryteller:
     def stream(self, system_prompt: str, messages: List[Dict[str, str]]) -> Iterator[str]:
         self.cut_off = False
         body = self._request_body(system_prompt, messages, True)
-        # Not in tell(), the memory's JSON would get cut off
-        body['options'] = {**self.options, 'num_predict': self.reply_tokens}
+        # Not in tell(), the memory's JSON would get cut off or too wild to read
+        body['options'] = {**self.options, **self.reply_options}
         # Closing it on Stop hangs up, and Ollama stops the model when it sees that
         with requests.post(f"{self.base_url}/api/chat", timeout=OLLAMA_TIMEOUT, json=body, stream=True) as response:
             response.raise_for_status()
