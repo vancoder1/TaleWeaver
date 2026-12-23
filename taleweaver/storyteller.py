@@ -27,6 +27,7 @@ class Storyteller:
             extra_body=self.extra_body,
         )
         # Some free providers answer with no choices at all, the game treats it as empty
+        self.cut_off = bool(response.choices) and response.choices[0].finish_reason == 'length'
         return response.choices[0].message.content if response.choices else ''
 
     def stream(self, system_prompt: str, messages: List[Dict[str, str]]) -> Iterator[str]:
@@ -61,7 +62,9 @@ class OllamaStoryteller:
             body['format'] = schema
         response = requests.post(f"{self.base_url}/api/chat", timeout=OLLAMA_TIMEOUT, json=body)
         response.raise_for_status()
-        return response.json()['message']['content']
+        answer = response.json()
+        self.cut_off = answer.get('done_reason') == 'length'
+        return answer['message']['content']
 
     def stream(self, system_prompt: str, messages: List[Dict[str, str]]) -> Iterator[str]:
         self.cut_off = False

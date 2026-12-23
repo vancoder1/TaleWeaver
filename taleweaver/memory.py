@@ -76,7 +76,7 @@ def merge_chapters(storyteller: Union[Storyteller, OllamaStoryteller], prompt: s
     chapters = '\n\n'.join(story.chapters[:oldest])
     merged = storyteller.tell(prompt, [{'role': 'user', 'content': f"Chapters:\n{chapters}"}])
     # A longer answer would only come back for another merge on the next fold
-    if _is_text(merged) and len(merged.strip()) < taken:
+    if _is_text(merged) and len(merged.strip()) < taken and not storyteller.cut_off:
         story.chapters = [merged.strip()] + story.chapters[oldest:]
 
 

@@ -31,8 +31,13 @@ QUESTION_PREFIX = 'ai,'
 OLLAMA = 'Ollama'
 # deep-translator has no timeout of its own and can hang on a bad connection
 TRANSLATION_TIMEOUT = 20
-TRANSLATION_ERRORS = (NotValidLength, RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError,
-                      UnicodeError, LanguageNotSupportedException, InvalidSourceOrTargetLanguage)
+GOOGLE_ERRORS = (RequestError, TooManyRequests, TranslationNotFound, requests.RequestException, TimeoutError)
+TRANSLATION_ERRORS = (*GOOGLE_ERRORS, NotValidLength, UnicodeError, LanguageNotSupportedException, InvalidSourceOrTargetLanguage,
+                      openai.APIError)
+# Or a long story would wait for a silent Google on every line
+GOOGLE_PAUSE = 10 * 60
+# A slow PC can take minutes to load the model and translate
+MODEL_TIMEOUT = 5 * 60
 # Google's address takes about 9 KB, a byte is at most 3 characters in it
 TRANSLATION_PIECE_BYTES = 2700
 # 65 to 135 KB, more is a whole book that would take minutes of requests
@@ -63,6 +68,7 @@ class Game:
         self.story: Optional[Story] = None
         # Lines of each story whose Load was cut off, the next one goes on from there
         self.translated: Dict[str, Dict[Tuple[str, str, str], str]] = {}
+        self.google_retry_at = 0
         self.texts = Texts()
         # The provider whose saved address can't be used, the page tells the player
         self.bad_address: Optional[str] = None
@@ -484,8 +490,12 @@ class Game:
             yield chat + [{'role': 'assistant', 'content': reply}] if story.language == 'en' else chat
         if storyteller.cut_off:
             reply = _trim_unfinished(reply)
+        line = self._reply_line(reply, story.language)
+        if story.language != 'en':
+            # Stop can cut in here too, translating takes a while
+            yield chat
         # Only now, so a failed or stopped reply leaves the story as it was
-        self._change(story, chat=chat + [self._reply_line(reply, story.language)], messages=messages + [{'role': 'assistant', 'content': reply}])
+        self._change(story, chat=chat + [line], messages=messages + [{'role': 'assistant', 'content': reply}])
         yield story.chat
 
     def _reply_line(self, reply: str, language: str) -> Dict[str, Any]:
@@ -496,7 +506,7 @@ class Game:
         try:
             translated = self._translate_or_raise(reply, 'en', language)
         except TRANSLATION_ERRORS as e:
-            # Shown in English for now, another Load can still translate it
+            # In English for now, a Load into another language and back translates it
             logger.error(f"Failed to translate a reply to {language}: {e}")
             return {**line, 'original': original}
         # The same text back is a reply already written in the player's language
@@ -615,10 +625,42 @@ class Game:
         words = piece.strip()
         if not words:
             return piece
-        # Text with no words in it comes back as None
-        translated = _call_with_timeout(lambda: self._translate_with_google(words, source, target), TRANSLATION_TIMEOUT) or words
+        translated = self._translate_words(words, source, target)
         # Google drops the line breaks around it, they keep the paragraphs apart
         return piece[:len(piece) - len(piece.lstrip())] + translated + piece[len(piece.rstrip()):]
+
+    def _translate_words(self, words: str, source: str, target: str) -> str:
+        ways = [lambda: self._ask_google(words, source, target), lambda: self._translate_with_model(words, target)]
+        if time.monotonic() < self.google_retry_at:
+            ways.reverse()
+        try:
+            return ways[0]()
+        except (*GOOGLE_ERRORS, openai.APIError) as e:
+            logger.error(f"Failed to translate a line, trying the other way: {e}")
+        return ways[1]()
+
+    def _ask_google(self, words: str, source: str, target: str) -> str:
+        try:
+            # Text with no words in it comes back as None
+            translated = _call_with_timeout(lambda: self._translate_with_google(words, source, target), TRANSLATION_TIMEOUT) or words
+        except GOOGLE_ERRORS:
+            self.google_retry_at = time.monotonic() + GOOGLE_PAUSE
+            raise
+        self.google_retry_at = 0
+        return translated
+
+    def _translate_with_model(self, words: str, target: str) -> str:
+        language = next((name for name, code in self.config.get('game_options.languages').items() if code == target), target)
+        prompt = self.config.get('ai_settings.translate_prompt').replace('{language}', language)
+        storyteller = self.storyteller
+        try:
+            translated = _call_with_timeout(lambda: storyteller.tell(prompt, [{'role': 'user', 'content': words}]), MODEL_TIMEOUT)
+        except ValueError as e:
+            # An answer that comes garbled and isn't JSON
+            raise TranslationNotFound(f"The model's answer can't be read: {e}")
+        if not translated or not translated.strip() or storyteller.cut_off:
+            raise TranslationNotFound('The model sent back nothing or only a part')
+        return translated.strip()
 
     def _translate_message(self, message: Dict[str, Any], source: str, target: str, done: Dict[Tuple[str, str, str], str]) -> Dict[str, Any]:
         # Each machine translation loses a little, so it's always made from the original
