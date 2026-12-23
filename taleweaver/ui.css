@@ -111,6 +111,11 @@ button[role="tab"][aria-selected="true"] {
     display: none;
 }
 
+/* Not while a reply comes in or a story is read, a click would land in the next one */
+div:has(#stop:not(.hide)) #story .message-buttons {
+    visibility: hidden;
+}
+
 /* A phone has no hover, so there they always show */
 @media (hover: none) {
     #story .message-buttons {
