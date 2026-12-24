@@ -35,7 +35,7 @@ def list_online_models(base_url: str, api_key: str) -> List[str]:
 
 
 def _proxies(url: str) -> Optional[Dict[str, None]]:
-    # A VPN's proxy can't reach this PC, None goes by the settings of the system
+    # A VPN's proxy can't reach this PC, any other address goes by the system's settings
     return NO_PROXIES if urlsplit(url).hostname in THIS_PC else None
 
 
