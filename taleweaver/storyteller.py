@@ -1,6 +1,8 @@
 import json
 import re
+import sys
 import time
+import urllib.request
 from contextlib import closing
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 from urllib.parse import urlsplit
@@ -40,7 +42,13 @@ def list_online_models(base_url: str, api_key: str) -> List[str]:
 
 def _proxies(url: str) -> Optional[Dict[str, None]]:
     # A VPN's proxy can't reach this PC, any other address goes by the system's settings
-    return NO_PROXIES if urlsplit(url).hostname in THIS_PC else None
+    host = urlsplit(url).hostname or ''
+    return NO_PROXIES if host in THIS_PC or _skips_proxy(host) else None
+
+
+def _skips_proxy(host: str) -> bool:
+    # Nobody else reads this list once proxy.py has set the proxy
+    return sys.platform == 'win32' and bool(urllib.request.proxy_bypass_registry(host))
 
 
 def _get_list(url: str, headers: Dict[str, str], key: str, name: str) -> List[str]:

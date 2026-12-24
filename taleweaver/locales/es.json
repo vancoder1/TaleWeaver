@@ -138,6 +138,7 @@
     "address_broken_ollama": "La dirección del servidor guardada para Ollama no parece correcta, así que por ahora el juego usa {address}. Corrígela en Ajustes.",
     "error_ai_generation": "El narrador no pudo responder. Inténtalo de nuevo.",
     "error_story_name": "Usa hasta 50 letras, números, espacios y guiones en el nombre de la historia.",
+    "error_name_reserved": "Windows se reserva este nombre. Elige otro.",
     "error_story_exists": "Ya hay una historia con ese nombre. Cárgala o elige otro nombre.",
     "error_story_not_found": "No hay ninguna historia guardada con ese nombre.",
     "error_story_broken": "El archivo de guardado de esa historia está dañado y no se puede cargar.",

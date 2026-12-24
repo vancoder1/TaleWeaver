@@ -5,5 +5,7 @@ loguru==0.8.0
 openai==3.74.1
 pillow==11.3.0
 pypdfium2==5.16.0
+PySocks==1.7.1
 requests==2.34.2
+socksio==1.0.0
 striprtf==0.0.35
