@@ -1085,8 +1085,8 @@ class Game:
 
 
 def _error_key(problem: str) -> str:
-    # Google answers a wrong key like any other bad request
-    if 'valid api key' in problem:
+    # Google answers a wrong or old key like any other bad request
+    if 'valid api key' in problem or 'api key expired' in problem:
         return 'error_api_key'
     if 'penalty' in problem or 'temperature' in problem:
         return 'error_options_refused'
