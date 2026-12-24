@@ -1,5 +1,6 @@
 import functools
 import html
+import itertools
 import os
 import re
 import threading
@@ -13,7 +14,12 @@ from taleweaver.game import OLLAMA, REPLY_OPTIONS, Game, GameError
 
 from loguru import logger
 
-NOTE_FACTS = r"(text, shown) => shown.split('\n')[0] + '\n' + text"
+# A second change can come before the first is saved, so it's compared with what was sent last
+SEND_FACTS = r"""(text, shown) => {
+    const before = window.sentFacts?.shown === shown ? window.sentFacts.facts : shown
+    window.sentFacts = {shown, facts: [...shown.split('\n', 2), text].join('\n')}
+    return [text, before]
+}"""
 # An edit box stays open when the story changes, so send what the line first said
 NOTE_EDIT = """() => {
     document.addEventListener('focusin', ({target}) => {
@@ -223,6 +229,8 @@ class Page:
         self.branches: Dict[str, threading.Event] = {}
         # The chat each page was last sent, an old page must not change the story
         self.marks: Dict[str, str] = {}
+        # A number for each time the facts are sent, the same ones can come back after a change
+        self.facts_sent = itertools.count(1)
         # No usage reports to Gradio
         with gr.Blocks(title='TaleWeaver', analytics_enabled=False) as self.ui:
             gr.Markdown('# TaleWeaver', elem_id='logo')
@@ -391,10 +399,12 @@ class Page:
         self.game.switch_version(1)
         return self._show_chat(request), *self.show_versions()
 
+    def _shown_facts(self, text: str) -> str:
+        return f"{self.game.story.name}\n{next(self.facts_sent)}\n{text}" if self.game.story else ''
+
     def show_facts(self, **props: Any) -> Any:
         text = '\n'.join(self.game.facts_hero_first()) if self.game.story else ''
-        shown = f"{self.game.story.name}\n{text}" if self.game.story else ''
-        return gr.Accordion(visible=bool(self.game.story)), gr.Textbox(value=text, **props), shown, _story_title(self.game)
+        return gr.Accordion(visible=bool(self.game.story)), gr.Textbox(value=text, **props), self._shown_facts(text), _story_title(self.game)
 
     def catch_up(self, request: gr.Request) -> Any:
         # Renamed, or changed in another browser tab
@@ -407,7 +417,7 @@ class Page:
 
     @_show_errors
     def save_facts(self, text: str, shown: str) -> Any:
-        name, _, facts_before = shown.partition('\n')
+        name, _, facts_before = shown.split('\n', 2)
         # Leaving the box without a change isn't an edit
         if text == facts_before or not self.game.story:
             return gr.skip()
@@ -418,7 +428,7 @@ class Page:
         except OSError as e:
             # As before the edit, so leaving the box again tries again
             gr.Warning(_error_text(self.game, e))
-            return shown
+            return self._shown_facts(facts_before)
         return gr.skip()
 
     def pick_line(self, data: gr.LikeData, request: gr.Request) -> Any:
@@ -506,9 +516,8 @@ class Page:
         # Saved on leaving the box, so a click on Act can't lose it
         self.story_tab.select(**catch_up)
         self.story_facts.blur(
-            self.save_facts, [self.story_facts, shown_facts], shown_facts, concurrency_id='story', trigger_mode='multiple', show_progress='hidden')
-        # Already in the browser, a second change can come before the first is saved
-        self.story_facts.blur(None, [self.story_facts, shown_facts], shown_facts, js=NOTE_FACTS, trigger_mode='multiple')
+            self.save_facts, [self.story_facts, shown_facts], shown_facts, js=SEND_FACTS,
+            concurrency_id='story', trigger_mode='multiple', show_progress='hidden')
         for click, switch in ((self.earlier_button.click, self.earlier_version), (self.later_button.click, self.later_version)):
             _always_then(click(switch, None, [self.chat, *version_controls], concurrency_id='story'), **catch_up)
 
