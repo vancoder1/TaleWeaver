@@ -2,6 +2,11 @@ import os
 import sys
 from urllib.request import getproxies_environment
 
+from taleweaver.proxy import use_socks5
+
+# Gradio reads the proxy as soon as it's imported
+use_socks5()
+
 import gradio as gr
 
 from taleweaver.config import Config
