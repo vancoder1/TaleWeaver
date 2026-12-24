@@ -60,6 +60,8 @@ THEME = gr.themes.Base(
 # Gradio takes these at launch
 LOOK = {'theme': THEME, 'css_paths': CSS_PATH, 'js': NOTE_EDIT}
 SETTING_PREVIEW = 300
+# Gradio draws the whole story again for each update, a long one needs time between them
+SECONDS_PER_LINE = 0.001
 # Saves, character cards, SillyTavern chats, KoboldAI saves and NovelAI scenarios
 STORY_FILES = ['.json', '.png', '.charx', '.jsonl', '.scenario']
 LORE_FILES = ['.json', '.png', '.charx', '.lorebook']
@@ -204,6 +206,11 @@ def _always_then(event: Any, *step: Any, **options: Any) -> Any:
     return event.then(*step, **options)
 
 
+def _warn(text: str) -> None:
+    # Gradio closes all the warnings together, when the first one's time is up
+    gr.Warning(text, duration=None)
+
+
 def _show_errors(callback: Callable) -> Callable:
     # Only gr.Error shows its text to the player, anything else is a bare "Error"
     @functools.wraps(callback)
@@ -299,10 +306,12 @@ class Page:
             self._check_page(request)
             for chat in turn:
                 messages = _with_setting(self.game, chat)
-                # Gradio draws every line again each time, a long story can't keep up with every word
-                if time.monotonic() - shown_at > len(chat) / 1000:
+                if time.monotonic() - shown_at > len(chat) * SECONDS_PER_LINE:
                     yield messages, gr.skip()
                     shown_at = time.monotonic()
+                else:
+                    # Stop can only cut in at a yield
+                    yield gr.skip(), gr.skip()
         except (GameError, OSError) as e:
             yield self._show_chat(request), gr.skip()
             raise gr.Error(_error_text(self.game, e))
@@ -377,7 +386,7 @@ class Page:
                 self.game.edit(data.index - 1, text)
         except (GameError, OSError) as e:
             # The chat goes back to the save, the new text stays here to copy until the next edit
-            gr.Warning(f"{_error_text(self.game, e)}<br><br>{html.escape(text)}", duration=None)
+            _warn(f"{_error_text(self.game, e)}<br><br>{html.escape(text)}")
             return _story_chat(self.game)
         return self._show_chat(request)
 
@@ -417,9 +426,11 @@ class Page:
 
     @_show_errors
     def save_facts(self, text: str, shown: str) -> Any:
+        if not shown or not self.game.story:
+            return gr.skip()
         name, _, facts_before = shown.split('\n', 2)
         # Leaving the box without a change isn't an edit
-        if text == facts_before or not self.game.story:
+        if text == facts_before:
             return gr.skip()
         if name != self.game.story.name:
             raise GameError(self.game.text('error_memory_changed'))
@@ -427,7 +438,7 @@ class Page:
             self.game.change_facts(facts_before.splitlines(), text.splitlines())
         except OSError as e:
             # As before the edit, so leaving the box again tries again
-            gr.Warning(_error_text(self.game, e))
+            _warn(_error_text(self.game, e))
             return self._shown_facts(facts_before)
         return gr.skip()
 
@@ -453,7 +464,7 @@ class Page:
         if whole:
             gr.Info(self.game.text('branched', name=self.game.story.name, old=old_name))
         elif whole is False:
-            gr.Warning(self.game.text('branched_partly', name=self.game.story.name))
+            _warn(self.game.text('branched_partly', name=self.game.story.name))
         return self._show_chat(request), _story_title(self.game)
 
     def branched(self, request: gr.Request) -> Any:
@@ -682,7 +693,7 @@ class Page:
                     self.game.export_story(name), self.game.export_text(name), *delete_buttons)
         except (GameError, OSError) as e:
             # Emptied, or Download would still give the story picked before
-            gr.Warning(_error_text(self.game, e))
+            _warn(_error_text(self.game, e))
             return gr.skip(), '', '', None, None, *delete_buttons
 
     def ask_to_delete(self) -> Any:
@@ -722,7 +733,7 @@ class Page:
         if whole:
             gr.Info(self.game.text('imported', name=name))
         else:
-            gr.Warning(self.game.text('imported_partly', name=name))
+            _warn(self.game.text('imported_partly', name=name))
         return self.pick_story(name)
 
     def _connect_library(self) -> None:
@@ -871,12 +882,12 @@ class Page:
             self.game.use_browser_language(request.headers.get('accept-language', ''))
         except OSError as e:
             # Only a warning, the page still needs its words
-            gr.Warning(_error_text(self.game, e))
+            _warn(_error_text(self.game, e))
         if self.game.config.broken_path:
-            gr.Warning(self.game.text('settings_broken', path=self.game.config.broken_path))
+            _warn(self.game.text('settings_broken', path=self.game.config.broken_path))
         if self.game.bad_address:
             key = 'address_broken_ollama' if self.game.bad_address == OLLAMA else 'address_broken'
-            gr.Warning(self.game.text(key, provider=self.game.bad_address, address=self.game.storyteller.base_url))
+            _warn(self.game.text(key, provider=self.game.bad_address, address=self.game.storyteller.base_url))
         return self.relabel(request)
 
     @_show_errors
