@@ -84,12 +84,20 @@ class Storyteller:
         yield self._request(system_prompt, messages, **options)
 
     def _request(self, system_prompt: str, messages: List[Dict[str, str]], **options: Any) -> Any:
-        return self.client.chat.completions.create(
-            model=self.model,
-            messages=[{'role': 'system', 'content': system_prompt}, *messages],
-            extra_body=self.extra_body,
-            **options,
-        )
+        try:
+            return self.client.chat.completions.create(
+                model=self.model,
+                messages=[{'role': 'system', 'content': system_prompt}, *messages],
+                extra_body=self.extra_body,
+                **options,
+            )
+        except openai.APIStatusError as e:
+            # Google puts its errors in a list, and openai leaves out what they say
+            if isinstance(e.body, list):
+                # A suspended key is quoted there, and errors go to the log
+                problem = str(e.body).replace(self.client.api_key, '***')
+                e.args = (f"{e} - {problem}",)
+            raise
 
     def _read(self, stream: Any) -> Iterator[str]:
         # Closing it on Stop hangs up, so the provider stops writing too
