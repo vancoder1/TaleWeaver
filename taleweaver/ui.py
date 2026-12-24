@@ -847,12 +847,13 @@ class Page:
             self._say(gr.Markdown(elem_id='character-hint'), value='character_hint')
 
     @_show_errors
-    def show_characters(self, shown: Optional[str], playing: Optional[str], name: Optional[str], character_backstory: Optional[str]) -> Any:
+    def show_characters(self, shown: Optional[str], playing: Optional[str], name: Optional[str], character_backstory: Optional[str],
+                        character_picture: Optional[str]) -> Any:
         names = self.game.characters()
         selected = self.game.selected_character()
         # Keep what the player picked, unless that character is gone
         # The boxes are None until the page has filled them in
-        new = shown is None and ((name or '').strip() or (character_backstory or '').strip())
+        new = shown is None and ((name or '').strip() or (character_backstory or '').strip() or character_picture)
         shown = shown if shown in names or new else selected
         playing = playing if playing in names else selected
         return gr.Dropdown(choices=names, value=shown), gr.Dropdown(choices=names, value=playing)
@@ -878,7 +879,8 @@ class Page:
     @_show_errors
     def save_character(self, name: str, character_backstory: str, character_picture: str, picked: Optional[str]) -> Any:
         others = [other.lower() for other in self.game.characters() if other != picked]
-        if name.strip().lower() in others:
+        # Linux can have a Bob and a bob, the one picked can always be changed
+        if name.strip() != picked and name.strip().lower() in others:
             raise GameError(self.game.text('error_character_exists'))
         self.game.save_character(name, character_backstory, character_picture)
         gr.Info(self.game.text('character_saved', name=name.strip()))
@@ -892,7 +894,7 @@ class Page:
                 gr.Dropdown(choices=self.game.characters(), value=self.game.selected_character()))
 
     def _connect_characters(self) -> None:
-        self.update_characters = {'fn': self.show_characters, 'inputs': [self.characters, self.play_as, self.character_name, self.backstory],
+        self.update_characters = {'fn': self.show_characters, 'inputs': [self.characters, self.play_as, self.character_name, self.backstory, self.picture],
                                   'outputs': [self.characters, self.play_as]}
         self.characters_tab.select(**self.update_characters)
         self.library_tab.select(**self.update_characters)
