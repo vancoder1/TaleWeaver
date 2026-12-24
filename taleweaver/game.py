@@ -23,7 +23,7 @@ from taleweaver.character import PICTURE_ERRORS, Character, character_exists, de
 from taleweaver.config import SAVE_LOCK, Config
 from taleweaver.formats import PNG_SIGNATURE, READ_ERRORS, character_card, fill_names, read_card, read_lore, read_story, write_card
 from taleweaver.memory import LORE_MESSAGES, fold, merge_chapters, prune_facts, story_memory, world_notes
-from taleweaver.story import Story, free_name, is_valid_name, last_played, list_stories, lore_entry, story_exists, story_file, trash_story
+from taleweaver.story import COMMAS, Story, free_name, is_valid_name, last_played, list_stories, lore_entry, story_exists, story_file, trash_story
 from taleweaver.storyteller import OllamaStoryteller, Storyteller, list_ollama_models, list_online_models
 from taleweaver.texts import FALLBACK, Texts, pick_language
 
@@ -647,7 +647,7 @@ class Game:
             note=note.strip(),
             facts=[fact.strip() for fact in facts if fact.strip()],
             chapters=[chapter.strip() for chapter in chapters if chapter.strip()],
-            lore=[lore_entry(keys.split(','), text) for keys, text in lore if text.strip()],
+            lore=[lore_entry(COMMAS.split(keys), text) for keys, text in lore if text.strip()],
         )
         logger.info(f"Saved the memory of {story.name}")
 
