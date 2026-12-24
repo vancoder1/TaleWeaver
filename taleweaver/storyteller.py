@@ -5,7 +5,6 @@ from contextlib import closing
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 from urllib.parse import urlsplit
 
-import httpx2
 import openai
 import requests
 from openai import OpenAI
@@ -16,6 +15,8 @@ from loguru import logger
 OLLAMA_TIMEOUT = 600
 # Seconds between tries, free providers are often busy for a moment and a VPN drops out
 BUSY_WAITS = (1, 3, 6)
+# A try that failed after this many seconds would take as long again
+PATIENCE = 60
 # The model box works without the list, so it isn't worth a long wait
 LIST_TIMEOUT = 5
 THIS_PC = ('localhost', '127.0.0.1', '::1')
@@ -89,11 +90,11 @@ class Storyteller:
 
     def _ask(self, system_prompt: str, messages: List[Dict[str, str]], **options: Any) -> Iterator[Any]:
         for wait in BUSY_WAITS:
+            started = time.monotonic()
             try:
                 response = self._request(system_prompt, messages, **options)
             except (openai.InternalServerError, openai.APIConnectionError) as e:
-                # A silent provider takes ten minutes each time
-                if isinstance(e.__cause__, httpx2.ReadTimeout):
+                if time.monotonic() - started > PATIENCE:
                     raise
                 logger.error(f"Failed to get an answer, trying again in {wait} seconds: {e}")
             else:
@@ -129,7 +130,7 @@ class Storyteller:
         error.args = (f"{error} - {problem.replace(self.client.api_key.strip(), '***')}",)
 
     def _first_word(self, stream: Any) -> Tuple[str, Iterator[str]]:
-        # Read while _ask() can still try again, later the player would see the reply start over
+        # Read while _ask() can still try again, later the reply would start over
         pieces = self._read(stream)
         return next(pieces, ''), pieces
 
