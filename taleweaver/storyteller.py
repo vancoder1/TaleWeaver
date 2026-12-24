@@ -2,6 +2,7 @@ import json
 import re
 import time
 from typing import Any, Dict, Iterator, List, Optional
+from urllib.parse import urlsplit
 
 import httpx2
 import openai
@@ -16,6 +17,8 @@ OLLAMA_TIMEOUT = 600
 BUSY_WAITS = (1, 3, 6)
 # The model box works without the list, so it isn't worth a long wait
 LIST_TIMEOUT = 5
+THIS_PC = ('localhost', '127.0.0.1', '::1')
+NO_PROXIES = {'http': None, 'https': None, 'all': None}
 # These make pictures, sound or numbers, not a story
 OTHER_MODELS = re.compile(r'embed|image|imagen|veo|tts|audio|whisper|rerank', re.IGNORECASE)
 
@@ -31,8 +34,13 @@ def list_online_models(base_url: str, api_key: str) -> List[str]:
     return [model.removeprefix('models/') for model in models]
 
 
+def _proxies(url: str) -> Optional[Dict[str, None]]:
+    # A VPN's proxy can't reach this PC, None goes by the settings of the system
+    return NO_PROXIES if urlsplit(url).hostname in THIS_PC else None
+
+
 def _get_list(url: str, headers: Dict[str, str], key: str, name: str) -> List[str]:
-    response = requests.get(url, headers=headers, timeout=LIST_TIMEOUT)
+    response = requests.get(url, headers=headers, timeout=LIST_TIMEOUT, proxies=_proxies(url))
     response.raise_for_status()
     answer = response.json()
     models = answer.get(key) if isinstance(answer, dict) else None
@@ -51,7 +59,8 @@ class Storyteller:
     def _initialize_client(self, base_url: str, api_key: str) -> OpenAI:
         # Always pass the key, or an OPENAI_API_KEY on the PC gets sent to another site
         # Its own retries can sleep for minutes and Stop can't cut in, _ask() does them
-        return OpenAI(base_url=base_url, api_key=api_key, max_retries=0)
+        http_client = openai.DefaultHttpxClient(trust_env=False) if _proxies(base_url) else None
+        return OpenAI(base_url=base_url, api_key=api_key, max_retries=0, http_client=http_client)
 
     def tell(self, system_prompt: str, messages: List[Dict[str, str]], schema: Optional[Dict[str, Any]] = None) -> str:
         # No response_format, not every free provider takes it
@@ -132,7 +141,7 @@ class OllamaStoryteller:
         body = self._request_body(system_prompt, messages, False)
         if schema:
             body['format'] = schema
-        response = requests.post(f"{self.base_url}/api/chat", timeout=OLLAMA_TIMEOUT, json=body)
+        response = self._post(body)
         response.raise_for_status()
         answer = response.json()
         self.cut_off = answer.get('done_reason') == 'length'
@@ -144,7 +153,7 @@ class OllamaStoryteller:
         # Not in tell(), the memory's JSON would get cut off or too wild to read
         body['options'] = {**self.options, **self.reply_options}
         # Closing it on Stop hangs up, and Ollama stops the model when it sees that
-        with requests.post(f"{self.base_url}/api/chat", timeout=OLLAMA_TIMEOUT, json=body, stream=True) as response:
+        with self._post(body, stream=True) as response:
             response.raise_for_status()
             for line in response.iter_lines():
                 if not line:
@@ -156,6 +165,9 @@ class OllamaStoryteller:
                 if chunk['done']:
                     self.cut_off = chunk.get('done_reason') == 'length'
                 yield chunk['message']['content']
+
+    def _post(self, body: Dict[str, Any], stream: bool = False) -> requests.Response:
+        return requests.post(f"{self.base_url}/api/chat", timeout=OLLAMA_TIMEOUT, json=body, stream=stream, proxies=_proxies(self.base_url))
 
     def _request_body(self, system_prompt: str, messages: List[Dict[str, str]], stream: bool) -> Dict[str, Any]:
         # Ollama's OpenAI API ignores num_ctx and quietly cuts long stories short
