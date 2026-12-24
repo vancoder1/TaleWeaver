@@ -23,7 +23,7 @@ from taleweaver.character import PICTURE_ERRORS, Character, character_exists, de
 from taleweaver.config import SAVE_LOCK, Config
 from taleweaver.formats import PNG_SIGNATURE, READ_ERRORS, character_card, fill_names, read_card, read_lore, read_story, write_card
 from taleweaver.memory import LORE_MESSAGES, fold, merge_chapters, prune_facts, story_memory, world_notes
-from taleweaver.story import Story, free_name, is_valid_name, last_played, list_stories, lore_entry, story_exists, story_file, trash_story
+from taleweaver.story import COMMAS, Story, free_name, is_valid_name, last_played, list_stories, lore_entry, story_exists, story_file, trash_story
 from taleweaver.storyteller import OllamaStoryteller, Storyteller, list_ollama_models, list_online_models
 from taleweaver.texts import FALLBACK, Texts, pick_language
 
@@ -78,8 +78,6 @@ EXPORT_PREFIX = 'taleweaver_exports_'
 # Old enough that no open TaleWeaver still uses it
 OLD_EXPORT_SECONDS = 7 * 24 * 3600
 ROLES = ('user', 'assistant')
-# Chinese and Japanese keyboards have their own
-LORE_COMMAS = re.compile('[,，、]')
 # Words of a name that are in facts about others too
 NOT_NAMES = {'the', 'of', 'a', 'an', 'and', 'sir', 'lady', 'lord', 'old', 'young'}
 # Up to the last full sentence, with the quotes or bold that close it
@@ -646,7 +644,7 @@ class Game:
             note=note.strip(),
             facts=[fact.strip() for fact in facts if fact.strip()],
             chapters=[chapter.strip() for chapter in chapters if chapter.strip()],
-            lore=[lore_entry(LORE_COMMAS.split(keys), text) for keys, text in lore if text.strip()],
+            lore=[lore_entry(COMMAS.split(keys), text) for keys, text in lore if text.strip()],
         )
         logger.info(f"Saved the memory of {story.name}")
 

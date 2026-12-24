@@ -71,8 +71,8 @@ CARD_FILES = ['.png', '.json', '.charx']
 IDEAS = 6
 # Story names can have underscores, which Markdown would turn into italics
 MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
-# The page hides a <sigh> and what comes after it, the ones left out are for the look of the words
-UNKNOWN_TAG = re.compile(r'<(?=[a-z/!?])(?!/?(?:b|i|em|strong|br)\b)', re.IGNORECASE)
+# The page hides a <sigh> and the words after it, the few left out only style them
+UNKNOWN_TAG = re.compile(r'<(?=[a-z/!?])(?!/?(?:b|i|em|strong|br)\s*/?>)', re.IGNORECASE)
 # Can't be seen, and < in front of it isn't a tag anymore
 NO_TAG = '<\u2060'
 # Straight, curly, German, French and Japanese quotes, only shown in bold, never saved like that

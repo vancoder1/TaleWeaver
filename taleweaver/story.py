@@ -8,6 +8,8 @@ from taleweaver.config import SAVE_LOCK, write_json
 
 # The name becomes a file name, so no slashes, dots or other surprises
 STORY_NAME = re.compile(r'[\w -]{1,50}')
+# Between a note's words, Chinese and Japanese keyboards have their own
+COMMAS = re.compile('[,，、]')
 
 
 @dataclass

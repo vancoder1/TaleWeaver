@@ -7,7 +7,7 @@ import zipfile
 import zlib
 from typing import Any, Dict, List, Tuple
 
-from taleweaver.story import Story, lore_entry
+from taleweaver.story import COMMAS, Story, lore_entry
 
 PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
 # A card's text is a few hundred kilobytes at most, this keeps out a zip bomb
@@ -287,7 +287,7 @@ def _is_disabled(entry: Dict[str, Any]) -> bool:
 def _keys(value: Any) -> List[str]:
     # AI Dungeon and Kobold write them as one string with commas, and so does the Memory tab
     keys = [value] if isinstance(value, str) else [key for key in _list(value) if isinstance(key, str)]
-    return ','.join(keys).split(',')
+    return COMMAS.split(','.join(keys))
 
 
 def _opening(text: str) -> List[Dict[str, str]]:
