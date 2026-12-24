@@ -286,18 +286,21 @@ class Page:
 
     def _play(self, turn: Iterator[List[Any]], request: gr.Request, acted: bool = False) -> Iterator[Any]:
         messages = gr.skip()
+        shown_at = 0
         try:
             self._check_page(request)
             for chat in turn:
                 messages = _with_setting(self.game, chat)
-                yield messages, gr.skip()
+                # Gradio draws every line again each time, a long story can't keep up with every word
+                if time.monotonic() - shown_at > len(chat) / 1000:
+                    yield messages, gr.skip()
+                    shown_at = time.monotonic()
         except (GameError, OSError) as e:
             yield self._show_chat(request), gr.skip()
             raise gr.Error(_error_text(self.game, e))
         self.marks[request.session_hash] = _chat_mark(self.game)
         # Only now, so after Stop or an error the action is still there to send again
-        if acted:
-            yield messages, ''
+        yield messages, '' if acted else gr.skip()
 
     def act(self, text: str, request: gr.Request) -> Any:
         if not text.strip():
