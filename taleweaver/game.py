@@ -5,6 +5,7 @@ import os
 import random
 import re
 import shutil
+import sqlite3
 import tempfile
 import threading
 import time
@@ -16,6 +17,8 @@ import requests
 from deep_translator import GoogleTranslator
 from deep_translator.exceptions import InvalidSourceOrTargetLanguage, LanguageNotSupportedException, NotValidLength, RequestError, TooManyRequests, TranslationNotFound
 
+from taleweaver.book_formats import BookError, read_book
+from taleweaver.books import add_book, book_exists, book_size, find_passages, list_books, opening, trash_book
 from taleweaver.character import PICTURE_ERRORS, Character, character_exists, delete_character, list_characters, picture_path, remove_picture, save_picture
 from taleweaver.config import SAVE_LOCK, Config
 from taleweaver.formats import PNG_SIGNATURE, READ_ERRORS, character_card, fill_names, read_card, read_lore, read_story, write_card
@@ -53,6 +56,10 @@ PIECE_ENDS = [re.compile(r'\n'), re.compile(r'[.!?…]["”’*_)\]]*\s|[。！�
 NO_SPACE_LANGUAGES = ('zh-CN', 'ja')
 # A real save is well under a megabyte, this only keeps out the wrong file
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
+# With pictures inside, the text alone is a few megabytes
+MAX_BOOK_BYTES = 100 * 1024 * 1024
+# About 750 tokens of the book a turn, less when the story itself needs the space
+BOOK_CHARS = (3000, 2000, 1000)
 # A whole imported book in one message would go to the game master every turn
 MAX_IMPORTED_MESSAGE = 4000
 # The two in Settings, both go from 0 to 2 everywhere
@@ -212,17 +219,18 @@ class Game:
     def list_stories(self) -> List[str]:
         return list_stories(self._stories_dir())
 
-    def start(self, name: str, setting: str, language: str, character_name: str) -> None:
+    def start(self, name: str, setting: str, language: str, character_name: str, book_id: str = '') -> None:
         name = name.strip()
         if not is_valid_name(name):
             raise GameError(self.text('error_story_name'))
         if story_exists(self._stories_dir(), name):
             raise GameError(self.text('error_story_exists'))
         character = self._load_character(character_name)
+        book = {'id': book_id, 'title': self._book_title(book_id)} if book_id else {}
         # The next new story starts with the same one
         self.config.set('character.name', character.name)
         # Saved with its first reply, so a failed one leaves no empty story behind
-        self.story = Story(name, setting, self._language_code(language), asdict(character))
+        self.story = Story(name, setting, self._language_code(language), asdict(character), book=book)
         logger.info(f"Started story {name}")
 
     def story_info(self, name: str) -> Tuple[str, int, float]:
@@ -383,6 +391,45 @@ class Game:
         self._change(story, lore=story.lore + added)
         logger.info(f"Imported {len(added)} world notes into {story.name}")
         return len(added)
+
+    def import_book(self, path: str) -> str:
+        try:
+            title, text = read_book(self._read_upload(path, 'error_book_big', MAX_BOOK_BYTES), _file_name(path))
+        except BookError as e:
+            raise GameError(self.text(e.key))
+        try:
+            book_id = add_book(self._books_dir(), title, text)
+        except sqlite3.Error as e:
+            logger.error(f"Failed to save the book {title}: {e}")
+            raise GameError(self.text('error_file', problem=str(e)))
+        logger.info(f"Added the book {title}")
+        return book_id
+
+    def books(self) -> Dict[str, str]:
+        return list_books(self._books_dir())
+
+    def book_size(self, book_id: str) -> int:
+        try:
+            return book_size(self._books_dir(), book_id)
+        except sqlite3.Error as e:
+            logger.error(f"Failed to open the book {book_id}: {e}")
+            raise GameError(self.text('error_book_not_found'))
+
+    def delete_book(self, book_id: str) -> None:
+        if not book_exists(self._books_dir(), book_id):
+            raise GameError(self.text('error_book_not_found'))
+        trash_book(self._books_dir(), self.config.get('application_paths.trash_dir'), book_id)
+        logger.info(f"Moved book {book_id} to the trash")
+
+    def book_missing(self) -> bool:
+        book = self._current_story().book
+        return bool(book) and not book_exists(self._books_dir(), book['id'])
+
+    def _book_title(self, book_id: str) -> str:
+        books = self.books()
+        if book_id not in books:
+            raise GameError(self.text('error_book_not_found'))
+        return books[book_id]
 
     def import_character(self, path: str) -> str:
         data = self._read_upload(path, 'error_import_character')
@@ -778,6 +825,7 @@ class Game:
             'setting': _rough_tokens(story.setting),
             'backstory': _rough_tokens(story.character['backstory']),
             'lore_label': _rough_tokens(self._world_notes(messages, story.chat)),
+            'book_label': _rough_tokens(self._prompt_parts(messages, story.chat)[1]),
             'facts_label': _rough_tokens('\n'.join(story.facts)),
             'chapters_label': _rough_tokens('\n'.join(story.chapters)),
             'recent_turns': sum(_rough_tokens(message['content']) for message in turns),
@@ -799,13 +847,47 @@ class Game:
         return world_notes(self._current_story().lore, recent)
 
     def _system_prompt(self, messages: List[Dict[str, str]], chat: List[Dict[str, str]]) -> str:
+        return ''.join(self._prompt_parts(messages, chat))
+
+    def _prompt_parts(self, messages: List[Dict[str, str]], chat: List[Dict[str, str]]) -> Tuple[str, str, str]:
         story = self._current_story()
+        world = (f"Setting: {story.setting}\n"
+                 f"Main character: {story.character['name']}. {story.character['backstory']}\n"
+                 f"{self._world_notes(messages, chat)}")
         # The rules go last, small models follow what's closest to their reply
-        return (f"Setting: {story.setting}\n"
-                f"Main character: {story.character['name']}. {story.character['backstory']}\n"
-                f"{self._world_notes(messages, chat)}"
-                f"{story_memory(story.facts, story.chapters)}\n\n"
-                f"{self.config.get('ai_settings.system_prompt')}")
+        rules = f"{story_memory(story.facts, story.chapters)}\n\n{self.config.get('ai_settings.system_prompt')}"
+        if not story.book:
+            return world, '', rules
+        sent = [world, rules] + [message['content'] for message in self._with_reminder(messages)]
+        return world, self._book_notes(messages, chat, sum(_rough_tokens(text) for text in sent)), rules
+
+    def _book_notes(self, messages: List[Dict[str, str]], chat: List[Dict[str, str]], used: int) -> str:
+        title = self._current_story().book['title']
+        prompt = self.config.get('ai_settings.book_prompt').replace('{title}', title)
+        limit = self.context_limit()
+        for room in BOOK_CHARS:
+            passages = self._passages(messages, chat, room)
+            if not passages:
+                break
+            notes = f"{prompt}\n\n{'\n\n'.join(passages)}\n\n"
+            # The story's own memory goes first, the book gets what is left
+            if limit is None or used + _rough_tokens(notes) <= limit:
+                return notes
+        return ''
+
+    def _passages(self, messages: List[Dict[str, str]], chat: List[Dict[str, str]], room: int) -> List[str]:
+        story = self._current_story()
+        place = self._books_dir(), story.book['id']
+        try:
+            if not chat:
+                hero = f"{story.character['name']} {story.character['backstory']}"
+                found = find_passages(*place, story.setting, hero, room) if story.setting.strip() else []
+                return found or opening(*place, room)
+            return find_passages(*place, *_action_and_reply(messages, chat), room)
+        except (sqlite3.Error, OSError) as e:
+            # The story can go on without its book
+            logger.error(f"Failed to search the book {story.book['title']}: {e}")
+            return []
 
     def _with_reminder(self, messages: List[Dict[str, str]], roll: int = 1) -> List[Dict[str, str]]:
         request = messages[-1]['content']
@@ -922,8 +1004,8 @@ class Game:
             logger.error(f"Failed to read story {name}: {e}")
             raise GameError(self.text('error_story_broken'))
 
-    def _read_upload(self, path: str, message: str) -> bytes:
-        if os.path.getsize(path) > MAX_IMPORT_BYTES:
+    def _read_upload(self, path: str, message: str, most: int = MAX_IMPORT_BYTES) -> bytes:
+        if os.path.getsize(path) > most:
             raise GameError(self.text(message))
         with open(path, 'rb') as f:
             return f.read()
@@ -978,6 +1060,9 @@ class Game:
     def _characters_dir(self) -> str:
         return self.config.get('application_paths.characters_dir')
 
+    def _books_dir(self) -> str:
+        return self.config.get('application_paths.books_dir')
+
     def _stories_dir(self) -> str:
         return self.config.get('application_paths.stories_dir')
 
@@ -1004,6 +1089,14 @@ def _remove_old_exports() -> None:
             continue
         if old:
             shutil.rmtree(folder, ignore_errors=True)
+
+
+def _action_and_reply(messages: List[Dict[str, str]], chat: List[Dict[str, str]]) -> Tuple[str, str]:
+    # The book can be in English or in the player's language, so both are searched
+    lines = messages[-2:] + chat[-2:]
+    action = ' '.join(line['content'] for line in lines
+                      if line['role'] == 'user' and line['content'] not in (START_PROMPT, CONTINUE_PROMPT))
+    return action, ' '.join(line['content'] for line in lines if line['role'] == 'assistant')
 
 
 def _english(message: Dict[str, Any]) -> str:
@@ -1048,6 +1141,8 @@ def _is_story(story: Story) -> bool:
     character = story.character
     # Empty in saves from before characters, the one picked now fills it in on load
     if not isinstance(character, dict) or (character and not all(isinstance(character.get(key), str) for key in ('name', 'backstory'))):
+        return False
+    if story.book != {} and not (isinstance(story.book, dict) and all(isinstance(story.book.get(key), str) for key in ('id', 'title'))):
         return False
     texts = [story.name, story.setting, story.language, story.note]
     lists = [story.facts, story.chapters, story.messages, story.chat]

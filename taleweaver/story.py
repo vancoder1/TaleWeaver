@@ -21,6 +21,8 @@ class Story:
     note: str = ''
     # World notes, each with the words that bring it up: {"keys": [...], "text": "..."}
     lore: List[Dict[str, Any]] = field(default_factory=list)
+    # The book whose world it's in, empty or {"id": ..., "title": ...}
+    book: Dict[str, str] = field(default_factory=dict)
     # The story bible, short sentences about the world as it is now
     facts: List[str] = field(default_factory=list)
     # What happened so far, oldest first, the oldest get merged to keep it short
