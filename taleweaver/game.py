@@ -78,6 +78,8 @@ EXPORT_PREFIX = 'taleweaver_exports_'
 # Old enough that no open TaleWeaver still uses it
 OLD_EXPORT_SECONDS = 7 * 24 * 3600
 ROLES = ('user', 'assistant')
+# Chinese and Japanese keyboards have their own
+LORE_COMMAS = re.compile('[,，、]')
 # Words of a name that are in facts about others too
 NOT_NAMES = {'the', 'of', 'a', 'an', 'and', 'sir', 'lady', 'lord', 'old', 'young'}
 # Up to the last full sentence, with the quotes or bold that close it
@@ -644,7 +646,7 @@ class Game:
             note=note.strip(),
             facts=[fact.strip() for fact in facts if fact.strip()],
             chapters=[chapter.strip() for chapter in chapters if chapter.strip()],
-            lore=[lore_entry(keys.split(','), text) for keys, text in lore if text.strip()],
+            lore=[lore_entry(LORE_COMMAS.split(keys), text) for keys, text in lore if text.strip()],
         )
         logger.info(f"Saved the memory of {story.name}")
 
