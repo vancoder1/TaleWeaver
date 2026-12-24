@@ -11,7 +11,7 @@ from loguru import logger
 
 # A local model can take minutes to load and answer on a slow PC
 OLLAMA_TIMEOUT = 600
-# Seconds between tries, free providers are often busy for a moment
+# Seconds between tries, free providers are often busy for a moment and a VPN drops out
 BUSY_WAITS = (1, 3, 6)
 # The model box works without the list, so it isn't worth a long wait
 LIST_TIMEOUT = 5
@@ -71,7 +71,10 @@ class Storyteller:
         for wait in BUSY_WAITS:
             try:
                 response = self._request(system_prompt, messages, **options)
-            except openai.InternalServerError as e:
+            except openai.APITimeoutError:
+                # A silent provider takes ten minutes each time
+                raise
+            except (openai.InternalServerError, openai.APIConnectionError) as e:
                 logger.error(f"Failed to get an answer, trying again in {wait} seconds: {e}")
             else:
                 yield response
