@@ -1,6 +1,9 @@
+charset-normalizer==3.5.3
 deep-translator==1.11.4
 gradio==6.34.0
 loguru==0.8.0
 openai==3.74.1
 pillow==11.3.0
+pypdf==7.4.2
 requests==2.34.2
+striprtf==0.0.35
