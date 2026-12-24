@@ -10,8 +10,9 @@ if errorlevel 1 (
 )
 
 :: The update runs with the environment start_windows.bat makes
-if not exist .venv\Scripts\python.exe (
-    echo TaleWeaver is not installed yet. Run start_windows.bat first.
+.venv\Scripts\python.exe -c "" >nul 2>nul
+if errorlevel 1 (
+    echo TaleWeaver is not ready yet. Run start_windows.bat first.
     goto end
 )
 
