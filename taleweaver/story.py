@@ -1,4 +1,5 @@
 import json
+import ntpath
 import os
 import re
 from dataclasses import asdict, dataclass, field
@@ -74,6 +75,11 @@ def is_valid_name(name: str) -> bool:
     return STORY_NAME.fullmatch(name) is not None
 
 
+def is_reserved_name(name: str) -> bool:
+    # CON and NUL are devices on Windows 10, asked everywhere so a story can move to another PC
+    return ntpath.isreserved(name)
+
+
 def story_exists(stories_dir: str, name: str) -> bool:
     return os.path.exists(story_file(stories_dir, name))
 
@@ -95,7 +101,7 @@ def free_name(stories_dir: str, name: str, in_use: str = '') -> str:
     name = name[:44].strip()
     taken = name
     number = 2
-    while story_exists(stories_dir, taken) or taken.lower() == in_use.lower():
+    while is_reserved_name(taken) or story_exists(stories_dir, taken) or taken.lower() == in_use.lower():
         taken = f"{name} {number}"
         number += 1
     return taken

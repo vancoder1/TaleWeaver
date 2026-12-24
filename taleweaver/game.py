@@ -23,7 +23,7 @@ from taleweaver.character import PICTURE_ERRORS, Character, character_exists, de
 from taleweaver.config import SAVE_LOCK, Config
 from taleweaver.formats import PNG_SIGNATURE, READ_ERRORS, character_card, fill_names, read_card, read_lore, read_story, write_card
 from taleweaver.memory import LORE_MESSAGES, fold, merge_chapters, prune_facts, story_memory, world_notes
-from taleweaver.story import COMMAS, Story, free_name, is_valid_name, last_played, list_stories, lore_entry, story_exists, story_file, trash_story
+from taleweaver.story import COMMAS, Story, free_name, is_reserved_name, is_valid_name, last_played, list_stories, lore_entry, story_exists, story_file, trash_story
 from taleweaver.storyteller import OllamaStoryteller, Storyteller, list_ollama_models, list_online_models
 from taleweaver.texts import FALLBACK, Texts, pick_language
 
@@ -223,6 +223,8 @@ class Game:
         name = name.strip()
         if not is_valid_name(name):
             raise GameError(self.text('error_story_name'))
+        if is_reserved_name(name):
+            raise GameError(self.text('error_name_reserved'))
         if story_exists(self._stories_dir(), name):
             raise GameError(self.text('error_story_exists'))
         character = self._load_character(character_name)
@@ -252,6 +254,8 @@ class Game:
         new_name = new_name.strip()
         if not is_valid_name(new_name):
             raise GameError(self.text('error_story_name'))
+        if is_reserved_name(new_name):
+            raise GameError(self.text('error_name_reserved'))
         path = story_file(self._stories_dir(), name)
         new_path = story_file(self._stories_dir(), new_name)
         same = new_name.lower() == name.lower()
@@ -673,6 +677,9 @@ class Game:
         name = name.strip()
         if not is_valid_name(name):
             raise GameError(self.text('error_character_name'))
+        # One from before can still be changed
+        if is_reserved_name(name) and name not in self.characters():
+            raise GameError(self.text('error_name_reserved'))
         # The picture first, so a broken one doesn't leave a half-saved character
         os.makedirs(self._characters_dir(), exist_ok=True)
         if picture:

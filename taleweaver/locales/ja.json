@@ -138,6 +138,7 @@
     "address_broken_ollama": "Ollama に保存されているサーバーのアドレスが正しくないようなので、今は {address} を使っています。設定で直してください。",
     "error_ai_generation": "ゲームマスターが答えられませんでした。もう一度お試しください。",
     "error_story_name": "物語の名前には、文字、数字、スペース、ハイフンを50文字まで使えます。",
+    "error_name_reserved": "この名前はWindowsが使うため、付けられません。別の名前にしてください。",
     "error_story_exists": "その名前の物語はすでにあります。読み込むか、別の名前にしてください。",
     "error_story_not_found": "その名前の保存済みの物語はありません。",
     "error_story_broken": "この物語のセーブファイルが壊れていて、読み込めません。",
