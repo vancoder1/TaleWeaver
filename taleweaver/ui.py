@@ -453,11 +453,16 @@ class Page:
             event.then(self.played, None, [self.chat, *controls], **quietly)
             return event
 
-        # Waits its turn first, so what is sent meanwhile still goes to the old story
+        # Like Load, what is sent while Start waits still goes to the old story
         picked = [gr.State() for _ in range(4)]
+        start_controls = [self.start_button, self.load_button, self.memory_tab]
         start_event = self.start_button.click(
-            self.wait_to_start, [self.story_name, self.setting, self.language, self.play_as], picked, concurrency_id='story'
-        ).then(self.start, picked, [self.chat, self.story_title, self.tabs], concurrency_id='story')
+            self.starting, [self.story_name, self.setting, self.language, self.play_as], [*picked, *start_controls], queue=False
+        ).success(
+            self.close_story, None, [self.tabs, self.story_tab], concurrency_id='story', show_progress_on=self.setting
+        ).then(
+            self.start, picked, [self.chat, self.story_title, self.tabs], concurrency_id='story', show_progress_on=self.setting)
+        start_event.then(self.started, None, [*start_controls, self.story_tab], queue=False)
         playing = [
             play(start_event.success, self.continue_story, None),
             play(self.act_button.click, self.act, self.action),
@@ -590,8 +595,14 @@ class Page:
             return gr.skip(), gr.skip()
         return self.game.text(f'idea_{number}_name'), self.game.text(f'idea_{number}_setting')
 
-    def wait_to_start(self, *picked: str) -> Any:
-        return picked
+    def starting(self, name: str, story_setting: str, story_language: str, character_name: str, request: gr.Request) -> Any:
+        # Left from a Load that was stopped, close_story would do nothing
+        self.stopped.discard(request.session_hash)
+        return (name, story_setting, story_language, character_name,
+                gr.Button(interactive=False), gr.Button(interactive=False), gr.Tab(interactive=False))
+
+    def started(self) -> Any:
+        return gr.Button(interactive=True), gr.Button(interactive=True), gr.Tab(interactive=True), gr.Tab(interactive=True)
 
     @_show_errors
     def start(self, name: str, story_setting: str, story_language: str, character_name: str, request: gr.Request) -> Any:
