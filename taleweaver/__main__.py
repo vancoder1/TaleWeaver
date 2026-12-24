@@ -3,7 +3,7 @@ import sys
 
 from taleweaver.config import Config
 from taleweaver.game import Game
-from taleweaver.ui import build_ui
+from taleweaver.ui import LOOK, build_ui
 
 from loguru import logger
 
@@ -22,7 +22,7 @@ def main() -> None:
     game = Game(Config())
     # Gradio's copies stay private too, in their own folder or exports with one name mix up
     os.environ.setdefault('GRADIO_TEMP_DIR', os.path.join(game.export_dir.name, 'gradio'))
-    build_ui(game).launch(inbrowser=True)
+    build_ui(game).launch(inbrowser=True, **LOOK)
 
 
 if __name__ == '__main__':

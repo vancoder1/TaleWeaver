@@ -15,7 +15,7 @@
 }
 
 /* Less side padding on a phone, the screen is narrow enough already */
-.gradio-container main.app {
+.gradio-container .app {
     padding-left: clamp(1rem, 4vw, 2rem) !important;
     padding-right: clamp(1rem, 4vw, 2rem) !important;
 }
@@ -291,7 +291,7 @@ input:focus {
 }
 
 /* The text of an edit that wasn't saved can be long and has to stay copyable */
-.toast-text {
+.toast-message-text {
     max-height: 50vh;
     overflow-y: auto;
     white-space: pre-wrap;
