@@ -126,6 +126,8 @@
     "key_not_needed": "Inutile pour Ollama",
 
     "error_rate_limit": "La limite gratuite de ce fournisseur est atteinte pour le moment. Patientez un peu ou choisissez un autre fournisseur dans les Réglages.",
+    "error_busy": "Le fournisseur est surchargé et ne répond pas pour le moment. Réessayez dans une minute ou choisissez un autre modèle ou fournisseur dans les Réglages.",
+    "error_connection": "La connexion au fournisseur a échoué. Vérifiez votre connexion internet, votre VPN si vous en utilisez un et l'adresse du serveur dans les Réglages, puis réessayez.",
     "error_ollama": "Ollama ne répond pas. Vérifiez qu'il est lancé et qu'il a le modèle choisi dans les Réglages : ollama pull suivi du nom du modèle.",
     "error_api_key": "La clé API n'a pas été acceptée. Mettez la vôtre dans les Réglages.",
     "error_ai_settings": "Choisissez d'abord un fournisseur, une adresse de serveur et un modèle.",

@@ -126,6 +126,8 @@
     "key_not_needed": "Ollama 不需要密钥",
 
     "error_rate_limit": "这个服务商的免费额度暂时用完了。请稍等一会儿，或者在设置里换一个服务商。",
+    "error_busy": "服务商现在太忙，无法回应。请过一分钟再试，或者在设置里换一个模型或服务商。",
+    "error_connection": "无法连接到服务商。请检查网络、VPN（如果在用）和设置里的服务器地址，然后再试一次。",
     "error_ollama": "Ollama 没有响应。请确认它正在运行，并且已经下载了设置里选的模型：ollama pull 加上模型名称。",
     "error_api_key": "API 密钥无效。请在设置里填入你自己的密钥。",
     "error_ai_settings": "请先选择服务商、服务器地址和模型。",

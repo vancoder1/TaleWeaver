@@ -126,6 +126,8 @@
     "key_not_needed": "Für Ollama nicht nötig",
 
     "error_rate_limit": "Das kostenlose Limit dieses Anbieters ist vorerst aufgebraucht. Warte eine Weile oder wähle in den Einstellungen einen anderen Anbieter.",
+    "error_busy": "Der Anbieter ist gerade überlastet und antwortet nicht. Versuch es in einer Minute noch einmal oder wähle in den Einstellungen ein anderes Modell oder einen anderen Anbieter.",
+    "error_connection": "Die Verbindung zum Anbieter hat nicht geklappt. Prüfe dein Internet, dein VPN, falls du eins nutzt, und die Serveradresse in den Einstellungen und versuch es dann noch einmal.",
     "error_ollama": "Ollama antwortet nicht. Prüf, ob es läuft und das Modell aus den Einstellungen hat: ollama pull, gefolgt vom Modellnamen.",
     "error_api_key": "Der API-Schlüssel wurde nicht akzeptiert. Trag deinen in den Einstellungen ein.",
     "error_ai_settings": "Wähle zuerst einen Anbieter, eine Serveradresse und ein Modell.",
