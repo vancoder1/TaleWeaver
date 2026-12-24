@@ -847,11 +847,12 @@ class Page:
             self._say(gr.Markdown(elem_id='character-hint'), value='character_hint')
 
     @_show_errors
-    def show_characters(self, shown: Optional[str], playing: Optional[str], name: str, character_backstory: str) -> Any:
+    def show_characters(self, shown: Optional[str], playing: Optional[str], name: Optional[str], character_backstory: Optional[str]) -> Any:
         names = self.game.characters()
         selected = self.game.selected_character()
         # Keep what the player picked, unless that character is gone
-        new = shown is None and (name.strip() or character_backstory.strip())
+        # The boxes are None until the page has filled them in
+        new = shown is None and ((name or '').strip() or (character_backstory or '').strip())
         shown = shown if shown in names or new else selected
         playing = playing if playing in names else selected
         return gr.Dropdown(choices=names, value=shown), gr.Dropdown(choices=names, value=playing)
