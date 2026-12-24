@@ -3,6 +3,7 @@ import re
 import time
 from typing import Any, Dict, Iterator, List, Optional
 
+import httpx2
 import openai
 import requests
 from openai import OpenAI
@@ -71,10 +72,10 @@ class Storyteller:
         for wait in BUSY_WAITS:
             try:
                 response = self._request(system_prompt, messages, **options)
-            except openai.APITimeoutError:
-                # A silent provider takes ten minutes each time
-                raise
             except (openai.InternalServerError, openai.APIConnectionError) as e:
+                # A silent provider takes ten minutes each time
+                if isinstance(e.__cause__, httpx2.ReadTimeout):
+                    raise
                 logger.error(f"Failed to get an answer, trying again in {wait} seconds: {e}")
             else:
                 yield response
@@ -97,10 +98,15 @@ class Storyteller:
         except openai.APIStatusError as e:
             # Google puts its errors in a list, and openai leaves out what they say
             if isinstance(e.body, list):
-                # A suspended key is quoted there, and errors go to the log
-                problem = str(e.body).replace(self.client.api_key, '***')
-                e.args = (f"{e} - {problem}",)
+                self._add_problem(e, str(e.body))
             raise
+        except openai.APIConnectionError as e:
+            self._add_problem(e, repr(e.__cause__))
+            raise
+
+    def _add_problem(self, error: openai.APIError, problem: str) -> None:
+        # A bad key can be quoted there, and errors go to the log
+        error.args = (f"{error} - {problem.replace(self.client.api_key.strip(), '***')}",)
 
     def _read(self, stream: Any) -> Iterator[str]:
         # Closing it on Stop hangs up, so the provider stops writing too
