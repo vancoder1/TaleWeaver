@@ -1,5 +1,5 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal
 if not defined in_subprocess (cmd /k set in_subprocess=y ^& "%~f0" %*) & exit
 
 :: Change to project directory
@@ -24,9 +24,11 @@ if errorlevel 1 (
 )
 
 :: Create the environment, uv downloads Python 3.13 if it's missing
-if not exist .venv\Scripts\python.exe (
+:: One from another PC or a removed Python doesn't run anymore, so it's made again
+.venv\Scripts\python.exe -c "" >nul 2>nul
+if errorlevel 1 (
     echo Creating the environment with Python 3.13
-    uv venv --python 3.13 .venv
+    uv venv --python 3.13 --clear .venv
     if errorlevel 1 (
         echo Failed to create the environment.
         goto end
