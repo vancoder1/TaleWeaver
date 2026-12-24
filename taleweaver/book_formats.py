@@ -3,17 +3,19 @@ import io
 import os
 import posixpath
 import re
+import threading
 import zipfile
 import zlib
 from collections import Counter
+from contextlib import closing
 from html.parser import HTMLParser
 from typing import Iterable, List, Optional, Set, Tuple
 from urllib.parse import unquote
 from xml.etree import ElementTree
 
 from charset_normalizer import from_bytes
-from pypdf import PasswordType, PdfReader
-from pypdf.errors import DependencyError, PyPdfError
+from pypdfium2 import PdfDocument, PdfiumError
+from pypdfium2.raw import FPDF_ERR_PASSWORD
 from striprtf.striprtf import rtf_to_text
 
 from loguru import logger
@@ -25,7 +27,7 @@ MAX_TEXT_CHARS = 8_000_000
 MAX_UNPACKED_BYTES = 200 * 1024 * 1024
 # What a broken file can raise on the way, all of it means "can't read this"
 READ_ERRORS = (ValueError, TypeError, KeyError, IndexError, AttributeError, RuntimeError, EOFError, zlib.error, zipfile.BadZipFile,
-               ElementTree.ParseError, PyPdfError)
+               ElementTree.ParseError)
 BLOCK_TAGS = {'p', 'div', 'section', 'article', 'blockquote', 'li', 'tr', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'}
 HIDDEN_TAGS = {'script', 'style'}
 # Notes and extras an EPUB marks as not the story
@@ -42,6 +44,10 @@ MAX_PARAGRAPH_CHARS = 2000
 SENTENCE_END = re.compile(r'[.!?…:。！？]["”’»)」』]*$')
 # A line this often on top or at the bottom of the pages is the book's name or a chapter's
 REPEATED_PAGES = 4
+# PDFium breaks when two threads use it
+PDF_LOCK = threading.Lock()
+# What it puts where a line broke a word in two
+BROKEN_WORD = '\ufffe'
 
 
 class BookError(Exception):
@@ -263,22 +269,30 @@ def _odt_text(element: ElementTree.Element) -> str:
 
 
 def _read_pdf(data: bytes) -> Tuple[str, str]:
-    reader = PdfReader(io.BytesIO(data))
-    try:
-        # Many PDFs are locked with an empty password, only against printing
-        if reader.is_encrypted and reader.decrypt('') == PasswordType.NOT_DECRYPTED:
-            raise BookError('error_book_locked')
-        pages = []
-        size = 0
-        for page in reader.pages:
-            pages.append([line.strip() for line in page.extract_text().split('\n') if line.strip()])
-            size += sum(len(line) for line in pages[-1])
-            if size > MAX_TEXT_CHARS:
-                raise BookError('error_book_big')
-    except DependencyError:
-        raise BookError('error_book_locked')
-    title = reader.metadata.title if reader.metadata else None
-    return str(title or ''), _pdf_paragraphs(_without_headers(pages))
+    with PDF_LOCK:
+        try:
+            document = PdfDocument(data)
+        except PdfiumError as e:
+            if e.err_code == FPDF_ERR_PASSWORD:
+                raise BookError('error_book_locked')
+            raise
+        with closing(document):
+            pages = _pdf_pages(document)
+            title = document.get_metadata_dict().get('Title')
+    return title or '', _pdf_paragraphs(_without_headers(pages))
+
+
+def _pdf_pages(document: PdfDocument) -> List[List[str]]:
+    pages = []
+    size = 0
+    for number in range(len(document)):
+        with closing(document[number]) as page, closing(page.get_textpage()) as text_page:
+            text = text_page.get_text_range().replace(BROKEN_WORD, '')
+        size += len(text)
+        if size > MAX_TEXT_CHARS:
+            raise BookError('error_book_big')
+        pages.append([line.strip() for line in text.splitlines() if line.strip()])
+    return pages
 
 
 def _without_headers(pages: List[List[str]]) -> List[str]:
