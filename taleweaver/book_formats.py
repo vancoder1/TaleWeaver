@@ -43,12 +43,16 @@ DOCX_TEXT = re.compile(r'word/document\d*\.xml')
 DOCX_LETTERS = {'tab': ' ', 'br': ' ', 'cr': ' ', 'noBreakHyphen': '-'}
 FB2_LINES = {'p', 'v', 'subtitle', 'text-author'}
 FB2_NOTES = {'notes', 'comments', 'footnotes'}
+ODT_NOTES = {'note', 'annotation', 'tracked-changes'}
 # *+ never goes back over the comments, with * a few dozen of them take minutes
 HTML_START = re.compile(r'\s*(<\?xml[^>]*>\s*)?(<!--.*?-->\s*)*+<(!doctype html|html|head|body)\b', re.IGNORECASE | re.DOTALL)
 HTML_FILES = ('.html', '.htm', '.xhtml')
 # Pictures are most of an RTF, as long rows of hex digits
 RTF_PICTURE = re.compile(rb'[0-9a-fA-F\s]{200,}')
-FB2_PICTURE = re.compile(rb'<binary\b.*?</binary>', re.DOTALL)
+FB2_PICTURE = re.compile(rb'<binary\b[^<]*</binary>')
+# What a page says about itself, the guess goes by it
+NAMED_ENCODING = re.compile(rb'(charset|encoding)\s*=', re.IGNORECASE)
+LETTER_ROW = re.compile(rb'[\x80-\xff]{4,}')
 XML_ENCODING = re.compile(rb'<\?xml[^>]*encoding=["\']([\w-]+)')
 # Only there for the look of a line, they'd hide words from the search
 INVISIBLE = str.maketrans('', '', '\u00ad\u200b\u2060\ufeff')
@@ -134,14 +138,21 @@ def _decode(data: bytes) -> str:
 
 
 def _decode_old(data: bytes) -> str:
+    # The guess often takes French or Portuguese for another language
+    if not NAMED_ENCODING.search(data[:4096]) and _is_western(data):
+        return data.decode('cp1252', 'replace')
     # Old Russian and Chinese files are in the encodings of their time
     guess = from_bytes(data).best()
     if guess is None:
         raise ValueError('Unknown encoding')
-    if guess.encoding == 'cp1250':
-        # Polish and Czech look like Italian and Portuguese to it, and the game only speaks those
-        return data.decode('cp1252', 'replace')
     return str(guess)
+
+
+def _is_western(data: bytes) -> bool:
+    # Accents stand alone between plain letters, Russian and Chinese letters come in rows
+    letters = len(data.translate(None, bytes(range(128))))
+    in_rows = sum(len(row) for row in LETTER_ROW.findall(data))
+    return letters * 3 < len(data) and in_rows * 4 < letters
 
 
 def _plain_text(text: str) -> str:
@@ -329,7 +340,7 @@ def _read_odt(archive: zipfile.ZipFile) -> Tuple[str, str]:
     if 'META-INF/manifest.xml' in archive.namelist() and b'encryption-data' in _unpack(archive, 'META-INF/manifest.xml'):
         raise BookError('error_book_locked')
     content = ElementTree.fromstring(_unpack(archive, 'content.xml'))
-    notes = {line for note in _all(content, 'note') for line in note.iter()}
+    notes = {line for name in ODT_NOTES for note in _all(content, name) for line in note.iter()}
     lines = [_odt_text(line) for text in _all(content, 'text') for line in text.iter() if _name(line) in ('p', 'h') and line not in notes]
     has_title = 'meta.xml' in archive.namelist()
     title = _title(ElementTree.fromstring(_unpack(archive, 'meta.xml')), 'title') if has_title else ''
@@ -341,7 +352,7 @@ def _odt_text(element: ElementTree.Element) -> str:
     for part in element:
         if _name(part) in ('s', 'tab', 'line-break'):
             text += ' '
-        elif _name(part) != 'note':
+        elif _name(part) not in ODT_NOTES:
             text += _odt_text(part)
         text += part.tail or ''
     return text
@@ -394,16 +405,15 @@ def _without_headers(pages: List[List[str]]) -> List[str]:
 def _pdf_paragraphs(lines: List[str]) -> str:
     # A PDF only has lines, a short one that ends a sentence ends the paragraph too
     full = sorted(len(line) for line in lines)[len(lines) * 3 // 4] if lines else 0
-    text = ''
+    parts = []
     for line in lines:
-        text += line
         if SENTENCE_END.search(line) and len(line) < full * 0.85:
-            text += '\n\n'
+            parts.append(f"{line}\n\n")
         elif re.search(r'\w-$', line):
-            text = text[:-1]
+            parts.append(line[:-1])
         else:
-            text += ' '
-    return _paragraphs(text.split('\n\n'))
+            parts.append(f"{line} ")
+    return _paragraphs(''.join(parts).split('\n\n'))
 
 
 def _all(root: ElementTree.Element, name: str) -> List[ElementTree.Element]:
