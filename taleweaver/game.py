@@ -776,6 +776,12 @@ class Game:
         except openai.RateLimitError as e:
             logger.error(f"Failed to get a reply, the free limit is used up: {e}")
             raise GameError(self.text('error_rate_limit'))
+        except openai.InternalServerError as e:
+            logger.error(f"Failed to get a reply, the provider is busy or down: {e}")
+            raise GameError(self.text('error_busy'))
+        except openai.APIConnectionError as e:
+            logger.error(f"Failed to get a reply, the connection didn't work: {e}")
+            raise GameError(self.text('error_connection'))
         except (openai.APIError, ValueError) as e:
             # ValueError when a line of the reply comes garbled and isn't JSON
             logger.error(f"Failed to get a reply from the AI: {e}")

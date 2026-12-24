@@ -126,6 +126,8 @@
     "key_not_needed": "Não é necessária para o Ollama",
 
     "error_rate_limit": "O limite gratuito deste provedor acabou por enquanto. Espere um pouco ou escolha outro provedor em Ajustes.",
+    "error_busy": "O provedor está sobrecarregado e não responde agora. Tente de novo daqui a um minuto ou escolha outro modelo ou provedor em Ajustes.",
+    "error_connection": "A conexão com o provedor falhou. Verifique sua internet, sua VPN, se usar uma, e o endereço do servidor em Ajustes, e tente de novo.",
     "error_ollama": "O Ollama não respondeu. Confira se ele está rodando e se tem o modelo de Ajustes: ollama pull seguido do nome do modelo.",
     "error_api_key": "A chave de API não foi aceita. Coloque a sua em Ajustes.",
     "error_ai_settings": "Primeiro escolha um provedor, um endereço do servidor e um modelo.",

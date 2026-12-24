@@ -126,6 +126,8 @@
     "key_not_needed": "No hace falta para Ollama",
 
     "error_rate_limit": "El límite gratuito de este proveedor se ha agotado por ahora. Espera un rato o elige otro proveedor en Ajustes.",
+    "error_busy": "El proveedor está saturado y no responde ahora mismo. Inténtalo de nuevo en un minuto o elige otro modelo o proveedor en Ajustes.",
+    "error_connection": "Falló la conexión con el proveedor. Revisa tu internet, tu VPN si usas una y la dirección del servidor en Ajustes, y vuelve a intentarlo.",
     "error_ollama": "Ollama no responde. Comprueba que esté en marcha y que tenga el modelo de Ajustes: ollama pull seguido del nombre del modelo.",
     "error_api_key": "No se aceptó la clave de API. Pon la tuya en Ajustes.",
     "error_ai_settings": "Primero elige un proveedor, una dirección del servidor y un modelo.",

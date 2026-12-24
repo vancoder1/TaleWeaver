@@ -126,6 +126,8 @@
     "key_not_needed": "Non serve per Ollama",
 
     "error_rate_limit": "Il limite gratuito di questo provider è esaurito per ora. Aspetta un po' o scegli un altro provider nelle Opzioni.",
+    "error_busy": "Il provider è sovraccarico e al momento non risponde. Riprova tra un minuto o scegli un altro modello o provider nelle Opzioni.",
+    "error_connection": "La connessione al provider non è riuscita. Controlla internet, la VPN se ne usi una e l'indirizzo del server nelle Opzioni, poi riprova.",
     "error_ollama": "Ollama non risponde. Controlla che sia in esecuzione e che abbia il modello scelto nelle Opzioni: ollama pull seguito dal nome del modello.",
     "error_api_key": "La chiave API non è stata accettata. Inserisci la tua nelle Opzioni.",
     "error_ai_settings": "Scegli prima un provider, un indirizzo del server e un modello.",

@@ -126,6 +126,8 @@
     "key_not_needed": "Not needed for Ollama",
 
     "error_rate_limit": "This provider's free limit is used up for now. Wait a while or pick another provider in Settings.",
+    "error_busy": "The provider is too busy to answer right now. Try again in a minute, or pick another model or provider in Settings.",
+    "error_connection": "The connection to the provider didn't work. Check your internet, your VPN if you use one, and the server address in Settings, then try again.",
     "error_ollama": "Ollama didn't answer. Make sure it's running and has the model from Settings: ollama pull followed by the model name.",
     "error_api_key": "The API key wasn't accepted. Put yours in Settings.",
     "error_ai_settings": "Pick a provider, a server address and a model first.",
