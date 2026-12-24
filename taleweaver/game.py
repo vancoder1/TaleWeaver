@@ -114,6 +114,7 @@ class Game:
         # The name is a file name now, so D'Artagnan becomes DArtagnan
         name = re.sub(r'[^\w -]', '', self.config.get('character.name')).strip()[:50]
         if is_valid_name(name):
+            name = free_name(self._characters_dir(), name)
             Character(name, self.config.get('character.backstory')).save(self._characters_dir())
             self.config.set('character.name', name)
 

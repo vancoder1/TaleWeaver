@@ -76,7 +76,7 @@ def is_valid_name(name: str) -> bool:
 
 
 def is_reserved_name(name: str) -> bool:
-    # CON and NUL are devices on Windows 10, asked everywhere so a story can move to another PC
+    # CON and NUL are devices on Windows 10, and a story can move to another PC
     return ntpath.isreserved(name)
 
 
