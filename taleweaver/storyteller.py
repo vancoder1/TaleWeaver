@@ -94,7 +94,9 @@ class Storyteller:
         except openai.APIStatusError as e:
             # Google puts its errors in a list, and openai leaves out what they say
             if isinstance(e.body, list):
-                e.args = (f"{e} - {e.body}",)
+                # A suspended key is quoted there, and errors go to the log
+                problem = str(e.body).replace(self.client.api_key, '***')
+                e.args = (f"{e} - {problem}",)
             raise
 
     def _read(self, stream: Any) -> Iterator[str]:
