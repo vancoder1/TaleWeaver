@@ -10,6 +10,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 import gradio as gr
 
+from taleweaver.book_formats import BOOK_FILES
 from taleweaver.game import OLLAMA, REPLY_OPTIONS, Game, GameError
 
 from loguru import logger
@@ -96,7 +97,17 @@ def _chat_mark(game: Game) -> str:
 def _story_title(game: Game) -> str:
     if not game.story:
         return ''
-    return f"## {_escape_markdown(game.story.name)}\n{game.text('playing_as', name=_escape_markdown(game.story.character['name']))}"
+    playing = game.text('playing_as', name=_escape_markdown(game.story.character['name']))
+    title = _escape_markdown(game.story.book.get('title', ''))
+    if game.book_missing():
+        playing = f"{playing}\n\n{game.text('book_gone', title=title)}"
+    elif title:
+        playing = f"{playing}, {game.text('playing_in_book', title=title)}"
+    return f"## {_escape_markdown(game.story.name)}\n{playing}"
+
+
+def _book_choices(game: Game) -> List[Tuple[str, str]]:
+    return [(game.text('no_book'), ''), *((title, book_id) for book_id, title in game.books().items())]
 
 
 def _story_chat(game: Game) -> gr.Chatbot:
@@ -487,10 +498,10 @@ class Page:
             return event
 
         # Like Load, what is sent while Start waits still goes to the old story
-        picked = [gr.State() for _ in range(4)]
+        picked = [gr.State() for _ in range(5)]
         start_controls = [self.start_button, self.load_button, self.memory_tab]
         start_event = self.start_button.click(
-            self.starting, [self.story_name, self.setting, self.language, self.play_as], [*picked, *start_controls], queue=False
+            self.starting, [self.story_name, self.setting, self.language, self.play_as, self.book], [*picked, *start_controls], queue=False
         ).success(
             self.close_story, None, [self.tabs, self.story_tab], concurrency_id='story', show_progress_on=self.setting
         ).then(
@@ -617,6 +628,13 @@ class Page:
                     self.story_name = self._say(gr.Textbox(max_lines=1), label='story_name', placeholder='story_name_placeholder')
                     self.setting = self._say(gr.Textbox(lines=4), label='setting', placeholder='setting_placeholder')
                     self.play_as = self._say(gr.Dropdown(choices=self.game.characters(), value=None), label='play_as')
+                    self.book = self._say(gr.Dropdown(choices=_book_choices(self.game), value=''), label='book', info='book_info')
+                    with self._say(gr.Accordion(open=False), label='books'):
+                        self.add_book_button = self._say(gr.UploadButton(file_types=BOOK_FILES, size='sm'), label='add_book')
+                        self._say(gr.Markdown(elem_id='books-hint'), value='books_hint')
+                        self.book_size = gr.Markdown(elem_id='book-size')
+                        self.delete_book_button = self._say(gr.Button(size='sm', visible=False), value='delete')
+                        self.confirm_delete_book_button = self._say(gr.Button(variant='stop', size='sm', visible=False), value='confirm_delete_story')
                     self.start_button = self._say(gr.Button(variant='primary'), value='start')
                     self.import_button = self._say(gr.UploadButton(file_types=STORY_FILES, size='sm'), label='import_story')
                     self.stop_import_button = self._say(gr.Button(size='sm', visible=False), value='stop')
@@ -626,18 +644,18 @@ class Page:
             return gr.skip(), gr.skip()
         return self.game.text(f'idea_{number}_name'), self.game.text(f'idea_{number}_setting')
 
-    def starting(self, name: str, story_setting: str, story_language: str, character_name: str, request: gr.Request) -> Any:
+    def starting(self, name: str, story_setting: str, story_language: str, character_name: str, book_id: str, request: gr.Request) -> Any:
         # Left from a Load that was stopped, close_story would do nothing
         self.stopped.discard(request.session_hash)
-        return (name, story_setting, story_language, character_name,
+        return (name, story_setting, story_language, character_name, book_id,
                 gr.Button(interactive=False), gr.Button(interactive=False), gr.Tab(interactive=False))
 
     def started(self) -> Any:
         return gr.Button(interactive=True), gr.Button(interactive=True), gr.Tab(interactive=True), gr.Tab(interactive=True)
 
     @_show_errors
-    def start(self, name: str, story_setting: str, story_language: str, character_name: str, request: gr.Request) -> Any:
-        self.game.start(name, story_setting, story_language, character_name)
+    def start(self, name: str, story_setting: str, story_language: str, character_name: str, book_id: str, request: gr.Request) -> Any:
+        self.game.start(name, story_setting, story_language, character_name, book_id)
         return self._show_chat(request), _story_title(self.game), gr.Tabs(selected='play')
 
     def show_stories(self) -> Any:
@@ -736,7 +754,42 @@ class Page:
             _warn(self.game.text('imported_partly', name=name))
         return self.pick_story(name)
 
+    def show_books(self, picked: Optional[str]) -> Any:
+        # Another tab can have deleted the one picked here
+        return gr.Dropdown(choices=_book_choices(self.game), value=picked if picked in self.game.books() else '')
+
+    @_show_errors
+    def show_book(self, book_id: Optional[str]) -> Any:
+        title = self.game.books().get(book_id)
+        if title is None:
+            return '', gr.Button(visible=False), gr.Button(visible=False)
+        size = self.game.text('book_size', title=_escape_markdown(title), size=_number(self.game.book_size(book_id)))
+        return size, gr.Button(visible=True), gr.Button(visible=False)
+
+    @_show_errors
+    def add_book(self, path: str) -> Any:
+        book_id = self.game.import_book(path)
+        gr.Info(self.game.text('imported', name=self.game.books()[book_id]))
+        return gr.Dropdown(choices=_book_choices(self.game), value=book_id)
+
+    @_show_errors
+    def delete_book(self, book_id: str) -> Any:
+        title = self.game.books().get(book_id)
+        self.game.delete_book(book_id)
+        gr.Info(self.game.text('story_trashed', name=title, folder=self.game.config.get('application_paths.trash_dir')))
+        return gr.Dropdown(choices=_book_choices(self.game), value=''), _story_title(self.game)
+
+    def _connect_books(self) -> None:
+        self.update_books = {'fn': self.show_books, 'inputs': self.book, 'outputs': self.book}
+        self.library_tab.select(**self.update_books)
+        book_buttons = [self.delete_book_button, self.confirm_delete_book_button]
+        self.book.change(self.show_book, self.book, [self.book_size, *book_buttons])
+        self.add_book_button.upload(self.add_book, self.add_book_button, self.book, show_progress_on=self.book)
+        self.delete_book_button.click(self.ask_to_delete, None, book_buttons, queue=False)
+        self.confirm_delete_book_button.click(self.delete_book, self.book, [self.book, self.story_title], concurrency_id='story')
+
     def _connect_library(self) -> None:
+        self._connect_books()
         # A new story is only saved with its first reply, which can come from Continue or Act
         # One method object each, so Gradio runs them one after another
         self.update_stories = {'fn': self.show_stories, 'outputs': self.saved_stories}
@@ -875,7 +928,8 @@ class Page:
         language_name = self.game.language_name(self.game.interface_language())
         # The story language follows, most play in the language they read the page in
         return [*words, language_name, language_name, _story_title(self.game), self._show_chat(request),
-                gr.Dataframe(value=_lore_table(self.game)), gr.Dropdown(choices=_ideas(self.game), value=None)]
+                gr.Dataframe(value=_lore_table(self.game)), gr.Dropdown(choices=_ideas(self.game), value=None),
+                gr.Dropdown(choices=_book_choices(self.game))]
 
     def show_language(self, request: gr.Request) -> List[Any]:
         try:
@@ -939,9 +993,10 @@ class Page:
         ).success(**list_quietly)
         self.ui.load(lambda: self.game.config.get('ai_settings.provider'), None, self.provider)
         self.ui.load(**self.update_stories)
+        self.ui.load(**self.update_books)
         self.ui.load(**self.update_characters)
         relabeled = [component for component, _ in self.translated] + [
-            self.language, self.interface_language, self.story_title, self.chat, self.lore, self.idea]
+            self.language, self.interface_language, self.story_title, self.chat, self.lore, self.idea, self.book]
         self.idea.input(self.use_idea, self.idea, [self.story_name, self.setting])
         self.ui.load(self.show_language, None, relabeled).then(**update_provider)
         self.ui.load(**self.update_below_story)

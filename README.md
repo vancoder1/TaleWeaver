@@ -9,6 +9,7 @@ TaleWeaver is an AI-driven, text-based adventure game where your imagination lea
 - **Long Stories**: Old events are folded into chapters and a list of story facts, like who died and what you carry, so the game master remembers them without running out of room. The facts sit right under the story, where you can fix them.
 - **Your Language**: The game and its menus come in English, Russian, Ukrainian, Spanish, Portuguese, French, German, Italian, Chinese, Japanese and Korean. TaleWeaver picks your browser's language, and you can switch it in **Settings**. Stories are translated with Google Translate, and by the game master's model when Google can't be reached.
 - **Bring Your Stories**: Import character cards (the PNG pictures with a character inside), SillyTavern chats, KoboldAI saves, NovelAI scenarios and lorebooks, and AI Dungeon story cards.
+- **Play in a Book**: Add a book as EPUB, FB2, PDF, DOCX, TXT and more, and play your own story in its world. Every turn the game master gets the passages that fit the moment.
 - **Second Chances**: Retry a reply and go back and forth between the versions, undo a turn, edit any line, or start a new story from any reply.
 - **Customizable Worlds**: Set the stage for your adventures with customizable world settings and parameters.
 - **Dice**: Turn on dice in **Settings** and a roll decides if something risky works, instead of the game master.
@@ -80,7 +81,9 @@ You don't need Python, Git or anything else. The start script installs what is m
 
 7. **Bring stories from other apps**: **Import a story or a card** in the **Library** takes TaleWeaver saves, character cards (the PNG pictures with a character inside, JSON and CHARX, like the ones on chub.ai), SillyTavern chats (`.jsonl`), KoboldAI saves and NovelAI scenarios. A card becomes a story with that character in it, and you still play your own. **Import world notes** in **Memory** adds SillyTavern World Info, NovelAI lorebooks and AI Dungeon story cards to the story, and **Import a card** in **Characters** makes a card your character. **Download card** saves your character as a card other apps can open.
 
-8. **Update TaleWeaver**: run `update_windows.bat`, `update_macos.command` or `bash update.sh`. It uses git if you cloned, or downloads the latest version from GitHub if you didn't. Your stories and settings are kept, and the next start installs any new requirements.
+8. **Play in the world of a book**: open **Books** in the **Library**, press **Add a book** and start a new story with it. It takes TXT, EPUB, FB2, PDF, DOCX, ODT, RTF, HTML and Markdown, up to 100 MB. Convert MOBI and AZW3 to EPUB first, for example with [Calibre](https://calibre-ebook.com). Books that are copy-protected or only scanned pictures can't be read. The book works best in English or in the language of your story. It stays on your PC, but an online provider gets the passages sent with each turn.
+
+9. **Update TaleWeaver**: run `update_windows.bat`, `update_macos.command` or `bash update.sh`. It uses git if you cloned, or downloads the latest version from GitHub if you didn't. Your stories and settings are kept, and the next start installs any new requirements.
 
 ## 🛠️ Development
 
@@ -93,6 +96,8 @@ config/config.json    default settings, your changes go to config/settings.json
 taleweaver/
   __main__.py         starts logging and the web UI
   config.py           reads the defaults and your settings
+  book_formats.py     reading book files
+  books.py            keeping books and finding the passages that fit
   character.py        saving and loading characters and their pictures
   formats.py          reading character cards, lorebooks and other apps' saves
   game.py             the rules: character, story, translation
@@ -105,6 +110,7 @@ taleweaver/
   ui.css              its look: one column, a book font for the story
   update.py           the update scripts run this
 data/chats/           your saved stories
+data/books/           your books
 logs/                 logs
 ```
 
