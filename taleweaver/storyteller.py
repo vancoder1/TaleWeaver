@@ -1,7 +1,8 @@
 import json
 import re
 import time
-from typing import Any, Dict, Iterator, List, Optional
+from contextlib import closing
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 import httpx2
@@ -74,10 +75,17 @@ class Storyteller:
     def stream(self, system_prompt: str, messages: List[Dict[str, str]]) -> Iterator[str]:
         self.cut_off = False
         for response in self._ask(system_prompt, messages, stream=True, **self.reply_options):
-            if response:
-                yield from self._read(response)
-            else:
+            if not response:
                 yield ''
+                continue
+            first, rest = response
+            with closing(rest):
+                yield first
+                try:
+                    yield from rest
+                except openai.APIConnectionError as e:
+                    self._add_problem(e, repr(e.__cause__))
+                    raise
 
     def _ask(self, system_prompt: str, messages: List[Dict[str, str]], **options: Any) -> Iterator[Any]:
         for wait in BUSY_WAITS:
@@ -100,12 +108,13 @@ class Storyteller:
 
     def _request(self, system_prompt: str, messages: List[Dict[str, str]], **options: Any) -> Any:
         try:
-            return self.client.chat.completions.create(
+            response = self.client.chat.completions.create(
                 model=self.model,
                 messages=[{'role': 'system', 'content': system_prompt}, *messages],
                 extra_body=self.extra_body,
                 **options,
             )
+            return self._first_word(response) if options.get('stream') else response
         except openai.APIStatusError as e:
             # Google puts its errors in a list, and openai leaves out what they say
             if isinstance(e.body, list):
@@ -118,6 +127,11 @@ class Storyteller:
     def _add_problem(self, error: openai.APIError, problem: str) -> None:
         # A bad key can be quoted there, and errors go to the log
         error.args = (f"{error} - {problem.replace(self.client.api_key.strip(), '***')}",)
+
+    def _first_word(self, stream: Any) -> Tuple[str, Iterator[str]]:
+        # Read while _ask() can still try again, later the player would see the reply start over
+        pieces = self._read(stream)
+        return next(pieces, ''), pieces
 
     def _read(self, stream: Any) -> Iterator[str]:
         # Closing it on Stop hangs up, so the provider stops writing too
