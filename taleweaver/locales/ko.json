@@ -138,6 +138,7 @@
     "address_broken_ollama": "Ollama에 저장된 서버 주소가 올바르지 않은 것 같아서 지금은 {address}을(를) 사용해요. 설정에서 고쳐 주세요.",
     "error_ai_generation": "게임 마스터가 답하지 못했어요. 다시 시도해 주세요.",
     "error_story_name": "이야기 이름에는 글자, 숫자, 공백, 하이픈을 50자까지 쓸 수 있어요.",
+    "error_name_reserved": "Windows가 따로 쓰는 이름이에요. 다른 이름을 골라 주세요.",
     "error_story_exists": "같은 이름의 이야기가 이미 있어요. 그 이야기를 불러오거나 다른 이름을 골라 주세요.",
     "error_story_not_found": "그 이름으로 저장한 이야기가 없어요.",
     "error_story_broken": "이 이야기의 저장 파일이 손상돼서 불러올 수 없어요.",

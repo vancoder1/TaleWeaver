@@ -138,6 +138,7 @@
     "address_broken_ollama": "为 Ollama 保存的服务器地址似乎不正确，游戏暂时使用 {address}。请在设置中修改。",
     "error_ai_generation": "游戏主持人没能回应，请再试一次。",
     "error_story_name": "故事名称最多 50 个字符，可以用文字、数字、空格和连字符。",
+    "error_name_reserved": "Windows 保留了这个名称，请换一个。",
     "error_story_exists": "已经有同名的故事了。请读取它，或者换一个名称。",
     "error_story_not_found": "没有这个名称的已保存故事。",
     "error_story_broken": "这个故事的存档文件已损坏，无法读取。",
