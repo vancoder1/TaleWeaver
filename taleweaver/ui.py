@@ -228,7 +228,7 @@ def _show_errors(callback: Callable) -> Callable:
         try:
             return callback(self, *args)
         except (GameError, OSError) as e:
-            raise gr.Error(_error_text(self.game, e))
+            raise gr.Error(_error_text(self.game, e), print_exception=False)
     return wrapper
 
 
@@ -324,7 +324,7 @@ class Page:
                     yield gr.skip(), gr.skip()
         except (GameError, OSError) as e:
             yield self._show_chat(request), gr.skip()
-            raise gr.Error(_error_text(self.game, e))
+            raise gr.Error(_error_text(self.game, e), print_exception=False)
         self.marks[request.session_hash] = _chat_mark(self.game)
         # Only now, so after Stop or an error the action is still there to send again
         yield messages, '' if acted else gr.skip()
