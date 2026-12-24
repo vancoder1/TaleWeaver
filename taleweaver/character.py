@@ -3,7 +3,7 @@ import os
 from dataclasses import asdict, dataclass
 from typing import List, Optional
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from taleweaver.config import write_json
 from taleweaver.story import is_valid_name
@@ -52,6 +52,8 @@ def save_picture(characters_dir: str, name: str, image_path: str) -> None:
         # Pillow only warns up to twice its limit, but that's still hundreds of MB
         if image.width * image.height > Image.MAX_IMAGE_PIXELS:
             raise ValueError('The picture is too big')
+        # A phone only notes which way is up, and that note doesn't make it into the PNG
+        image = ImageOps.exif_transpose(image)
         # A CMYK photo can't be saved as PNG as it is
         image = image.convert('RGBA')
         image.thumbnail(PICTURE_SIZE)
