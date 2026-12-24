@@ -51,6 +51,8 @@ THEME = gr.themes.Base(
     button_primary_text_color_dark='*neutral_900',
     button_secondary_background_fill_dark='*neutral_800',
 )
+# Gradio takes these at launch
+LOOK = {'theme': THEME, 'css_paths': CSS_PATH, 'js': NOTE_EDIT}
 SETTING_PREVIEW = 300
 # Saves, character cards, SillyTavern chats, KoboldAI saves and NovelAI scenarios
 STORY_FILES = ['.json', '.png', '.charx', '.jsonl', '.scenario']
@@ -91,8 +93,8 @@ def _story_title(game: Game) -> str:
 
 def _story_chat(game: Game) -> gr.Chatbot:
     if not game.story:
-        return gr.Chatbot(value=[], type='messages', placeholder=game.text('empty_story'), feedback_options=[game.text('branch')])
-    return gr.Chatbot(value=_with_setting(game, game.story.chat), type='messages', feedback_options=[game.text('branch')])
+        return gr.Chatbot(value=[], placeholder=game.text('empty_story'), feedback_options=[game.text('branch')])
+    return gr.Chatbot(value=_with_setting(game, game.story.chat), feedback_options=[game.text('branch')])
 
 
 def _with_setting(game: Game, chat: List[Any]) -> List[Any]:
@@ -190,6 +192,12 @@ def _escape_markdown(text: str) -> str:
     return MARKDOWN_SPECIAL.sub(r'\\\1', text)
 
 
+def _always_then(event: Any, *step: Any, **options: Any) -> Any:
+    # Gradio skips .then after an error, and the page would stay locked
+    event.failure(*step, **options)
+    return event.then(*step, **options)
+
+
 def _show_errors(callback: Callable) -> Callable:
     # Only gr.Error shows its text to the player, anything else is a bare "Error"
     @functools.wraps(callback)
@@ -216,7 +224,7 @@ class Page:
         # The chat each page was last sent, an old page must not change the story
         self.marks: Dict[str, str] = {}
         # No usage reports to Gradio
-        with gr.Blocks(theme=THEME, css_paths=CSS_PATH, title='TaleWeaver', analytics_enabled=False, js=NOTE_EDIT) as self.ui:
+        with gr.Blocks(title='TaleWeaver', analytics_enabled=False) as self.ui:
             gr.Markdown('# TaleWeaver', elem_id='logo')
             with gr.Tabs() as self.tabs:
                 self._add_story_tab()
@@ -241,8 +249,9 @@ class Page:
         with self._say(gr.Tab('', id='play'), label='tab_story') as self.story_tab:
             self.story_title = gr.Markdown(lambda: _story_title(self.game), elem_id='story-title')
             self.chat = gr.Chatbot(
-                type='messages', layout='panel', height='calc(100dvh - 386px)', min_height=240, show_label=False,
+                layout='panel', height='calc(100dvh - 387px)', min_height=240, show_label=False,
                 container=False, editable='all', group_consecutive_messages=False, elem_id='story',
+                buttons=[], allow_tags=False,
             )
             with gr.Row(visible=False, elem_id='versions') as self.versions:
                 self.earlier_button = self._say(gr.Button(size='sm', scale=0, min_width=150), value='earlier_version')
@@ -450,7 +459,7 @@ class Page:
             # One story is played at a time, so these never run side by side
             event = trigger(self.busy, None, controls, queue=False).then(
                 callback, inputs, [self.chat, self.action], concurrency_id='story')
-            event.then(self.played, None, [self.chat, *controls], **quietly)
+            _always_then(event, self.played, None, [self.chat, *controls], **quietly)
             return event
 
         # Like Load, what is sent while Start waits still goes to the old story
@@ -462,7 +471,7 @@ class Page:
             self.close_story, None, [self.tabs, self.story_tab], concurrency_id='story', show_progress_on=self.setting
         ).then(
             self.start, picked, [self.chat, self.story_title, self.tabs], concurrency_id='story', show_progress_on=self.setting)
-        start_event.then(self.started, None, [*start_controls, self.story_tab], queue=False)
+        _always_then(start_event, self.started, None, [*start_controls, self.story_tab], queue=False)
         playing = [
             play(start_event.success, self.continue_story, None),
             play(self.act_button.click, self.act, self.action),
@@ -476,7 +485,7 @@ class Page:
         # Gradio calls it a like, the button says what it does
         branch_event = self.chat.like(self.pick_line, None, [picked_line, *branch_controls], queue=False).then(
             self.branch, picked_line, [self.chat, self.story_title], concurrency_id='story')
-        branch_event.then(self.branched, None, [self.chat, *branch_controls], **quietly)
+        _always_then(branch_event, self.branched, None, [self.chat, *branch_controls], **quietly)
         # Once more behind the reply, its last words can still arrive after Stop
         self.stop_button.click(self.stop, None, [self.chat, *branch_controls], cancels=[*playing, branch_event], queue=False).then(
             self.stopped_turn,
@@ -485,22 +494,20 @@ class Page:
         update_versions = {'fn': self.show_versions, 'outputs': version_controls, 'queue': False}
         self.update_below_story = {
             'fn': self.show_below_story, 'outputs': [self.chat, *below_story], **quietly}
-        self.chat.undo(self.undo, self.action, [self.chat, self.action], concurrency_id='story').then(
-            **update_versions).then(**catch_up)
+        undo_event = self.chat.undo(self.undo, self.action, [self.chat, self.action], concurrency_id='story')
+        _always_then(undo_event, **update_versions)
+        _always_then(undo_event, **catch_up)
         start_event.then(**self.update_below_story)
         opened_line = gr.Textbox(value='', visible=False)
-        self.chat.edit(
-            self.edit, opened_line, self.chat, js=SEND_OPENED, concurrency_id='story').then(**catch_up)
+        _always_then(self.chat.edit(self.edit, opened_line, self.chat, js=SEND_OPENED, concurrency_id='story'), **catch_up)
         # Saved on leaving the box, so a click on Act can't lose it
         self.story_tab.select(**catch_up)
         self.story_facts.blur(
             self.save_facts, [self.story_facts, shown_facts], shown_facts, concurrency_id='story', trigger_mode='multiple', show_progress='hidden')
         # Already in the browser, a second change can come before the first is saved
         self.story_facts.blur(None, [self.story_facts, shown_facts], shown_facts, js=NOTE_FACTS, trigger_mode='multiple')
-        self.earlier_button.click(
-            self.earlier_version, None, [self.chat, *version_controls], concurrency_id='story').then(**catch_up)
-        self.later_button.click(
-            self.later_version, None, [self.chat, *version_controls], concurrency_id='story').then(**catch_up)
+        for click, switch in ((self.earlier_button.click, self.earlier_version), (self.later_button.click, self.later_version)):
+            _always_then(click(switch, None, [self.chat, *version_controls], concurrency_id='story'), **catch_up)
 
     def _add_memory_tab(self) -> None:
         with self._say(gr.Tab('', id='memory'), label='tab_memory') as self.memory_tab:
@@ -509,8 +516,8 @@ class Page:
             self.facts = self._say(gr.Textbox(lines=8), label='facts_label', info='facts_info')
             self.chapters = self._say(gr.Textbox(lines=8), label='chapters_label', info='chapters_info')
             self.lore = self._say(gr.Dataframe(
-                datatype=['str', 'str'], col_count=(2, 'fixed'), row_count=(1, 'dynamic'), type='array', interactive=True,
-                wrap=True, column_widths=['30%', '70%'], elem_id='lore',
+                datatype=['str', 'str'], column_count=(2, 'fixed'), row_count=1, type='array', interactive=True,
+                wrap=True, column_widths=['30%', '70%'], elem_id='lore', buttons=[],
             ), label='lore_label')
             self._say(gr.Markdown(elem_id='lore-hint'), value='lore_hint')
             self.context = gr.Markdown(elem_id='context')
@@ -555,10 +562,11 @@ class Page:
             self.save_memory, [*memory_boxes, shown_memory], [*memory_boxes, self.context, shown_memory], concurrency_id='story'
         ).then(**self.update_below_story)
         # Save has to wait for the new rows, or it would drop them
-        self.import_lore_button.upload(lambda: gr.Button(interactive=False), None, self.save_memory_button, queue=False).then(
-            self.import_lore, [self.import_lore_button, self.lore, shown_memory], [self.lore, self.context, shown_memory],
-            concurrency_id='story').then(
-            lambda: gr.Button(interactive=True), None, self.save_memory_button, queue=False)
+        import_event = self.import_lore_button.upload(
+            lambda: gr.Button(interactive=False), None, self.save_memory_button, queue=False
+        ).then(
+            self.import_lore, [self.import_lore_button, self.lore, shown_memory], [self.lore, self.context, shown_memory], concurrency_id='story')
+        _always_then(import_event, lambda: gr.Button(interactive=True), None, self.save_memory_button, queue=False)
 
     def _add_library_tab(self) -> None:
         with self._say(gr.Tab('', id='library'), label='tab_library') as self.library_tab:
@@ -728,20 +736,20 @@ class Page:
         self.duplicate_button.click(self.duplicate_story, self.saved_stories, self.saved_stories)
         # The AI reads a long chat first, in the same queue as the replies
         import_buttons = [self.import_button, self.stop_import_button]
-        self.import_button.upload(self.reading, None, import_buttons, queue=False).then(
-            self.import_story, self.import_button, self.saved_stories, concurrency_id='story'
-        ).then(self.read, None, import_buttons, queue=False)
+        import_event = self.import_button.upload(self.reading, None, import_buttons, queue=False).then(
+            self.import_story, self.import_button, self.saved_stories, concurrency_id='story')
+        _always_then(import_event, self.read, None, import_buttons, queue=False)
         self.stop_import_button.click(self.stop_reading, None, self.stop_import_button, queue=False)
         # A long story takes a while to translate, the progress shows over the saved story
         load_controls = [self.load_button, self.stop_load_button, self.start_button, self.memory_tab]
         # Kept at the click, the player can pick another story while this one waits for a reply
         picked = [gr.State(), gr.State()]
-        self.load_button.click(self.loading, [self.saved_stories, self.language], [*picked, *load_controls], queue=False).then(
+        load_event = self.load_button.click(self.loading, [self.saved_stories, self.language], [*picked, *load_controls], queue=False).then(
             # In the queue ahead of the load, so the Story tab stays open until a running reply is done
             self.close_story, None, [self.tabs, self.story_tab], concurrency_id='story'
         ).then(
-            self.load, picked, [self.chat, self.story_title, self.tabs], concurrency_id='story', show_progress_on=self.saved_stories
-        ).then(self.loaded, None, [*load_controls, self.story_tab], queue=False).then(**self.update_below_story)
+            self.load, picked, [self.chat, self.story_title, self.tabs], concurrency_id='story', show_progress_on=self.saved_stories)
+        _always_then(load_event, self.loaded, None, [*load_controls, self.story_tab], queue=False).then(**self.update_below_story)
         self.stop_load_button.click(self.stop_load, None, self.stop_load_button, queue=False)
 
     def _add_characters_tab(self) -> None:
