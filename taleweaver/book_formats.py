@@ -1,5 +1,6 @@
 import codecs
 import io
+import lzma
 import os
 import posixpath
 import re
@@ -23,19 +24,37 @@ from loguru import logger
 BOOK_FILES = ['.txt', '.md', '.html', '.htm', '.epub', '.fb2', '.zip', '.docx', '.odt', '.rtf', '.pdf']
 # War and Peace has 3 million
 MAX_TEXT_CHARS = 8_000_000
-# A small ZIP can unpack into gigabytes
-MAX_UNPACKED_BYTES = 200 * 1024 * 1024
+# A small ZIP can unpack into gigabytes, and War and Peace as a DOCX takes about 30 MB
+MAX_UNPACKED_BYTES = 64 * 1024 * 1024
 # What a broken file can raise on the way, all of it means "can't read this"
-READ_ERRORS = (ValueError, TypeError, KeyError, IndexError, AttributeError, RuntimeError, EOFError, zlib.error, zipfile.BadZipFile,
-               ElementTree.ParseError)
-BLOCK_TAGS = {'p', 'div', 'section', 'article', 'blockquote', 'li', 'tr', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'}
-HIDDEN_TAGS = {'script', 'style'}
+READ_ERRORS = (ValueError, TypeError, LookupError, AttributeError, RuntimeError, EOFError, OSError, zlib.error, lzma.LZMAError,
+               zipfile.BadZipFile, ElementTree.ParseError)
+BLOCK_TAGS = {'p', 'div', 'section', 'article', 'blockquote', 'li', 'tr', 'td', 'th', 'dt', 'dd', 'pre', 'figcaption', 'hr', 'v', 'subtitle',
+              'text-author', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'}
+HIDDEN_TAGS = {'script', 'style', 'svg'}
+# The others can go without a closing tag, and then the rest of the book would be left out too
+CLOSED_TAGS = {'body', 'section', 'article', 'aside', 'div', 'nav', 'ol', 'ul'}
 # Notes and extras an EPUB marks as not the story
 EXTRAS = {'backmatter', 'footnote', 'footnotes', 'endnote', 'endnotes', 'rearnote', 'rearnotes', 'bibliography', 'index', 'toc',
           'copyright-page', 'colophon'}
+# It can sit inside the back matter
+EPILOGUE = 'epilogue'
+DOCX_TEXT = re.compile(r'word/document\d*\.xml')
+DOCX_LETTERS = {'tab': ' ', 'br': ' ', 'cr': ' ', 'noBreakHyphen': '-'}
 FB2_LINES = {'p', 'v', 'subtitle', 'text-author'}
 FB2_NOTES = {'notes', 'comments', 'footnotes'}
-HTML_START = re.compile(r'\s*(<\?xml[^>]*>\s*)?(<!--.*?-->\s*)*<(!doctype html|html|head|body)\b', re.IGNORECASE | re.DOTALL)
+# *+ never goes back over the comments, with * a few dozen of them take minutes
+HTML_START = re.compile(r'\s*(<\?xml[^>]*>\s*)?(<!--.*?-->\s*)*+<(!doctype html|html|head|body)\b', re.IGNORECASE | re.DOTALL)
+HTML_FILES = ('.html', '.htm', '.xhtml')
+# Pictures are most of an RTF, as long rows of hex digits
+RTF_PICTURE = re.compile(rb'[0-9a-fA-F\s]{200,}')
+FB2_PICTURE = re.compile(rb'<binary\b.*?</binary>', re.DOTALL)
+XML_ENCODING = re.compile(rb'<\?xml[^>]*encoding=["\']([\w-]+)')
+# Only there for the look of a line, they'd hide words from the search
+INVISIBLE = str.maketrans('', '', '\u00ad\u200b\u2060\ufeff')
+# What Word and the like write when nobody gave the book a title
+NO_TITLE = re.compile(r'Microsoft Word\b.*|untitled|unknown|.*\.(docx?|rtf|indd|pdf)', re.IGNORECASE)
+FILE_ENDING = re.compile(r'(\.fb2)?\.\w+$', re.IGNORECASE)
 GUTENBERG_START = re.compile(r'\*\*\* ?START OF TH(?:E|IS) PROJECT GUTENBERG[^*]*\*\*\*')
 GUTENBERG_END = re.compile(r'\*\*\* ?END OF TH(?:E|IS) PROJECT GUTENBERG')
 GUTENBERG_TITLE = re.compile(r'^Title: (.+)$', re.MULTILINE)
@@ -48,6 +67,7 @@ REPEATED_PAGES = 4
 PDF_LOCK = threading.Lock()
 # What it puts where a line broke a word in two
 BROKEN_WORD = '\ufffe'
+BROKEN_LETTER = '\ufffd'
 
 
 class BookError(Exception):
@@ -58,36 +78,46 @@ class BookError(Exception):
 
 def read_book(data: bytes, file_name: str) -> Tuple[str, str]:
     try:
-        title, text = _read(data)
+        title, text = _read(data, file_name)
     except READ_ERRORS as e:
         logger.error(f"Failed to read the book {file_name}: {type(e).__name__} {e}")
         raise BookError('error_book_format')
     title, text = _without_license(title, text)
-    text = text.strip()
+    title = ' '.join(title.translate(INVISIBLE).split())
+    text = text.translate(INVISIBLE).strip()
     if not text:
         raise BookError('error_book_empty')
     if len(text) > MAX_TEXT_CHARS:
         raise BookError('error_book_big')
-    return ' '.join(title.split()) or os.path.splitext(os.path.basename(file_name))[0], text
+    if not title or NO_TITLE.fullmatch(title):
+        title = FILE_ENDING.sub('', os.path.basename(file_name))
+    return title, text
 
 
-def _read(data: bytes) -> Tuple[str, str]:
+def _read(data: bytes, file_name: str) -> Tuple[str, str]:
     if b'%PDF-' in data[:1024]:
         return _read_pdf(data)
     if data.startswith(b'{\\rtf'):
-        return '', _paragraphs(rtf_to_text(data.decode('latin-1'), errors='replace').split('\n'))
+        text = RTF_PICTURE.sub(b' ', data).decode('latin-1')
+        return '', _paragraphs(rtf_to_text(text, errors='replace').split('\n'))
     if zipfile.is_zipfile(io.BytesIO(data)):
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             return _read_zip(archive)
     if b'<FictionBook' in data[:4096]:
         return _read_fb2(data)
     text = _decode(data)
-    if HTML_START.match(text):
-        page = _PageText()
-        page.feed(text)
-        page.close()
-        return page.title, page.text()
+    if '<FictionBook' in text[:4096]:
+        return _read_broken_fb2(text)
+    if HTML_START.match(text) or file_name.lower().endswith(HTML_FILES):
+        return _read_page(text)
     return '', _plain_text(text)
+
+
+def _read_page(text: str) -> Tuple[str, str]:
+    page = _PageText()
+    page.feed(text)
+    page.close()
+    return page.title, page.text()
 
 
 def _decode(data: bytes) -> str:
@@ -95,14 +125,23 @@ def _decode(data: bytes) -> str:
         return data.decode('utf-16')
     if b'\0' in data:
         raise ValueError('Not a text')
-    try:
-        return data.decode('utf-8-sig')
-    except UnicodeDecodeError:
-        # Old Russian and Chinese files are in the encodings of their time
-        guess = from_bytes(data).best()
-        if guess is None:
-            raise ValueError('Unknown encoding')
-        return str(guess)
+    text = data.decode('utf-8-sig', 'replace')
+    broken = text.count(BROKEN_LETTER)
+    # A few bad bytes don't make it another encoding
+    if not broken or sum(letter > '\x7f' for letter in text) > broken * 2:
+        return text
+    return _decode_old(data)
+
+
+def _decode_old(data: bytes) -> str:
+    # Old Russian and Chinese files are in the encodings of their time
+    guess = from_bytes(data).best()
+    if guess is None:
+        raise ValueError('Unknown encoding')
+    if guess.encoding == 'cp1250':
+        # Polish and Czech look like Italian and Portuguese to it, and the game only speaks those
+        return data.decode('cp1252', 'replace')
+    return str(guess)
 
 
 def _plain_text(text: str) -> str:
@@ -139,9 +178,12 @@ class _PageText(HTMLParser):
         self.depth = 0
 
     def handle_starttag(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> None:
+        kinds = (dict(attrs).get('epub:type') or '').split()
+        if EPILOGUE in kinds:
+            self.hidden = None
         if self.hidden:
             self.depth += tag == self.hidden
-        elif tag in HIDDEN_TAGS or not EXTRAS.isdisjoint((dict(attrs).get('epub:type') or '').split()):
+        elif tag in HIDDEN_TAGS or tag in CLOSED_TAGS and not EXTRAS.isdisjoint(kinds):
             self.hidden = tag
             self.depth = 1
         elif tag == 'title':
@@ -177,8 +219,9 @@ def _read_zip(archive: zipfile.ZipFile) -> Tuple[str, str]:
     names = set(archive.namelist())
     if 'META-INF/container.xml' in names:
         return _read_epub(archive)
-    if 'word/document.xml' in names:
-        return _read_docx(archive)
+    document = next((name for name in names if DOCX_TEXT.fullmatch(name)), None)
+    if document:
+        return _read_docx(archive, document)
     if 'content.xml' in names:
         return _read_odt(archive)
     book = next((name for name in sorted(names) if name.lower().endswith('.fb2')), None)
@@ -205,19 +248,26 @@ def _read_epub(archive: zipfile.ZipFile) -> Tuple[str, str]:
     package = ElementTree.fromstring(_unpack(archive, package_path))
     files = {item.get('id'): item.get('href') for item in _all(package, 'item')}
     folder = posixpath.dirname(package_path)
-    pages = [posixpath.normpath(posixpath.join(folder, unquote(files[item.get('idref')])))
+    # Windows doesn't mind the wrong case in a name, so some books have it
+    real_names = {name.lower(): name for name in archive.namelist()}
+    paths = [posixpath.normpath(posixpath.join(folder, unquote(files.get(item.get('idref')) or '')))
              for item in _all(package, 'itemref') if item.get('linear') != 'no']
+    pages = [real_names.get(path.lower(), path) for path in paths]
     if not _locked_files(archive).isdisjoint(pages):
         raise BookError('error_book_locked')
     texts = []
     room = MAX_UNPACKED_BYTES
     for path in pages:
-        data = _unpack(archive, path, room)
+        try:
+            data = _unpack(archive, path, room)
+            texts.append(_read_page(_decode(data))[1])
+        except READ_ERRORS as e:
+            # The rest of the book is still worth having
+            logger.error(f"Failed to read {path} of an EPUB: {type(e).__name__} {e}")
+            continue
         room -= len(data)
-        page = _PageText()
-        page.feed(_decode(data))
-        page.close()
-        texts.append(page.text())
+    if not texts:
+        raise ValueError('No pages in this EPUB')
     return _title(package, 'title'), '\n\n'.join(filter(None, texts))
 
 
@@ -230,20 +280,49 @@ def _locked_files(archive: zipfile.ZipFile) -> Set[str]:
 
 
 def _read_fb2(data: bytes) -> Tuple[str, str]:
-    book = ElementTree.fromstring(data)
+    data = FB2_PICTURE.sub(b'', data)
+    try:
+        book = ElementTree.fromstring(data)
+    except (ElementTree.ParseError, LookupError, ValueError) as e:
+        if b'<!ENTITY' in data:
+            raise
+        logger.error(f"Failed to read an FB2 as XML, trying it as a page: {e}")
+        encoding = XML_ENCODING.match(data)
+        return _read_broken_fb2(data.decode(encoding.group(1).decode(), 'replace') if encoding else _decode(data))
     lines = [''.join(line.itertext()) for body in _all(book, 'body') if body.get('name') not in FB2_NOTES
              for line in body.iter() if _name(line) in FB2_LINES]
     return _title(book, 'book-title'), _paragraphs(lines)
 
 
-def _read_docx(archive: zipfile.ZipFile) -> Tuple[str, str]:
-    document = ElementTree.fromstring(_unpack(archive, 'word/document.xml'))
-    spaces = {'tab': ' ', 'br': ' ', 'cr': ' '}
-    lines = [''.join(part.text or '' if _name(part) == 't' else spaces.get(_name(part), '') for part in line.iter())
-             for line in _all(document, 'p')]
+def _read_broken_fb2(text: str) -> Tuple[str, str]:
+    title = re.search(r'<book-title[^>]*>(.*?)</book-title>', text, re.DOTALL)
+    bodies = re.findall(r'<body\b([^>]*)>(.*?)(?:</body>|\Z)', text, re.DOTALL)
+    story = ''.join(body for attributes, body in bodies if not any(f'"{name}"' in attributes for name in FB2_NOTES))
+    # A title here is a chapter's, a page has only one for the whole book
+    return title.group(1) if title else '', _read_page(re.sub(r'(</?)title\b', r'\1div', story))[1]
+
+
+def _read_docx(archive: zipfile.ZipFile, name: str) -> Tuple[str, str]:
+    document = ElementTree.fromstring(_unpack(archive, name))
+    # Word keeps a second copy of every text box for old versions
+    copies = {line for copy in _all(document, 'Fallback') for line in copy.iter()}
+    lines = [_docx_text(line) for line in _all(document, 'p') if line not in copies]
     has_title = 'docProps/core.xml' in archive.namelist()
     title = _title(ElementTree.fromstring(_unpack(archive, 'docProps/core.xml')), 'title') if has_title else ''
     return title, _paragraphs(lines)
+
+
+def _docx_text(element: ElementTree.Element) -> str:
+    text = ''
+    for part in element:
+        name = _name(part)
+        if name == 't':
+            text += part.text or ''
+        elif name in DOCX_LETTERS:
+            text += DOCX_LETTERS[name]
+        elif name not in ('p', 'Fallback'):
+            text += _docx_text(part)
+    return text
 
 
 def _read_odt(archive: zipfile.ZipFile) -> Tuple[str, str]:
@@ -286,8 +365,12 @@ def _pdf_pages(document: PdfDocument) -> List[List[str]]:
     pages = []
     size = 0
     for number in range(len(document)):
-        with closing(document[number]) as page, closing(page.get_textpage()) as text_page:
-            text = text_page.get_text_range().replace(BROKEN_WORD, '')
+        try:
+            with closing(document[number]) as page, closing(page.get_textpage()) as text_page:
+                text = text_page.get_text_range().replace(BROKEN_WORD, '')
+        except PdfiumError as e:
+            logger.error(f"Failed to read page {number + 1} of a PDF: {e}")
+            continue
         size += len(text)
         if size > MAX_TEXT_CHARS:
             raise BookError('error_book_big')
