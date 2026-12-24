@@ -254,8 +254,11 @@ class Game:
             raise GameError(self.text('error_story_name'))
         path = story_file(self._stories_dir(), name)
         new_path = story_file(self._stories_dir(), new_name)
+        same = new_name.lower() == name.lower()
         # Windows sees "cave" and "Cave" as the same file, Linux as two stories
-        if os.path.exists(new_path) and not (new_name.lower() == name.lower() and os.path.samefile(path, new_path)):
+        if os.path.exists(new_path) and not (same and os.path.samefile(path, new_path)):
+            raise GameError(self.text('error_story_exists'))
+        if not same and new_name.lower() == self._open_name().lower():
             raise GameError(self.text('error_story_exists'))
         os.replace(path, new_path)
         if self.story and self.story.name == name:
@@ -266,7 +269,7 @@ class Game:
 
     def duplicate_story(self, name: str) -> str:
         story = self._load_story(name)
-        story.name = free_name(self._stories_dir(), name)
+        story.name = free_name(self._stories_dir(), name, self._open_name())
         story.save(self._stories_dir())
         logger.info(f"Copied story {name} to {story.name}")
         return story.name
@@ -289,7 +292,7 @@ class Game:
             return None
         # The backstory can be saved meanwhile, and Duplicate can take a name
         new_story.character = story.character
-        new_story.name = free_name(self._stories_dir(), story.name)
+        new_story.name = free_name(self._stories_dir(), story.name, self._open_name())
         new_story.save(self._stories_dir())
         self.story = new_story
         logger.info(f"Started {new_story.name} from line {index} of {story.name}")
@@ -335,7 +338,7 @@ class Game:
             if not story.facts and not story.chapters:
                 whole = self._remember(story, _older_part(messages, len(story.messages)), track, stopped)
         # Never over a saved story, an import only ever adds one
-        story.name = self._free_name(self._stories_dir(), story.name, path)
+        story.name = self._free_name(self._stories_dir(), story.name, path, self._open_name())
         story.save(self._stories_dir())
         logger.info(f"Imported story {story.name}")
         return story.name, whole
@@ -617,8 +620,8 @@ class Game:
     def _change(self, story: Story, **changes: Any) -> None:
         with SAVE_LOCK:
             # Saved first, so after a failed save the same thing can be tried again
-            # A new story is only saved with its first reply
-            if story.chat or 'chat' in changes:
+            # Saved with its first reply, but one undone to the start already has a file
+            if story.chat or 'chat' in changes or story_exists(self._stories_dir(), story.name):
                 replace(story, **changes).save(self._stories_dir())
             for key, value in changes.items():
                 setattr(story, key, value)
@@ -684,9 +687,7 @@ class Game:
         self.config.set('character.name', name)
         # Fixing the backstory of the one being played shows in this story right away
         if self.story and self.story.character.get('name') == name:
-            self.story.character = {'name': name, 'backstory': backstory}
-            if self.story.chat:
-                self.story.save(self._stories_dir())
+            self._change(self.story, character={'name': name, 'backstory': backstory})
         logger.info(f"Saved character {name}")
 
     def delete_character(self, name: str) -> None:
@@ -1019,9 +1020,13 @@ class Game:
         with open(path, 'rb') as f:
             return f.read()
 
-    def _free_name(self, folder: str, name: str, path: str) -> str:
+    def _free_name(self, folder: str, name: str, path: str, in_use: str = '') -> str:
         # Other apps take any name, here it becomes a file name
-        return free_name(folder, _clean_name(name) or _clean_name(_file_name(path)) or 'Imported')
+        return free_name(folder, _clean_name(name) or _clean_name(_file_name(path)) or 'Imported', in_use)
+
+    def _open_name(self) -> str:
+        # A new story has no file until its first reply, but another one can't have its name
+        return self.story.name if self.story else ''
 
     def _messages_from_chat(self, chat: List[Dict[str, str]]) -> List[Dict[str, str]]:
         messages = []

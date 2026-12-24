@@ -88,12 +88,12 @@ def last_played(stories_dir: str, name: str) -> float:
     return os.path.getmtime(story_file(stories_dir, name))
 
 
-def free_name(stories_dir: str, name: str) -> str:
+def free_name(stories_dir: str, name: str, in_use: str = '') -> str:
     # Cut first, so the number still fits in the 50 letters
     name = name[:44].strip()
     taken = name
     number = 2
-    while story_exists(stories_dir, taken):
+    while story_exists(stories_dir, taken) or taken.lower() == in_use.lower():
         taken = f"{name} {number}"
         number += 1
     return taken
