@@ -1075,7 +1075,7 @@ class Game:
 
 def _error_key(problem: str) -> str:
     # Google answers a wrong key like any other bad request
-    if 'api key not valid' in problem:
+    if 'valid api key' in problem:
         return 'error_api_key'
     if 'penalty' in problem or 'temperature' in problem:
         return 'error_options_refused'
