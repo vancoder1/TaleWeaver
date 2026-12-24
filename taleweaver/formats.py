@@ -7,7 +7,7 @@ import zipfile
 import zlib
 from typing import Any, Dict, List, Tuple
 
-from taleweaver.story import Story, lore_entry
+from taleweaver.story import COMMAS, Story, lore_entry
 
 PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
 # A card's text is a few hundred kilobytes at most, this keeps out a zip bomb
@@ -28,7 +28,8 @@ def read_story(data: bytes, file_name: str, player_name: str) -> Story:
     if data.startswith(PNG_SIGNATURE) or zipfile.is_zipfile(io.BytesIO(data)):
         return _card_story(read_card(data), player_name)
     text = data.decode('utf-8-sig')
-    lines = [line for line in text.splitlines() if line.strip()]
+    # Not splitlines(), it also breaks at rare characters a message can have inside
+    lines = [line for line in text.split('\n') if line.strip()]
     # A SillyTavern chat is one JSON object a line, everything else is one JSON object
     if len(lines) > 1 and _is_chat_line(lines[-1]):
         return _chat_story(lines, file_name)
@@ -244,6 +245,8 @@ def _kobold_story(save: Dict[str, Any], file_name: str) -> Story:
     if isinstance(actions, dict):
         steps = _dict(actions.get('actions'))
         actions = [steps[key] for key in sorted(steps, key=lambda key: int(key) if key.isdigit() else 0)]
+        # Newer ones keep the other tries of each next to it
+        actions = [step.get('Selected Text') if isinstance(step, dict) else step for step in actions]
     # Kobold's story is one flowing text, the player's turns are part of it
     text = ''.join(_text(part) for part in [save.get('prompt')] + _list(actions)).strip()
     return Story(file_name, _text(save.get('memory')).strip(), 'en', note=_text(save.get('authorsnote')).strip(),
@@ -287,7 +290,7 @@ def _is_disabled(entry: Dict[str, Any]) -> bool:
 def _keys(value: Any) -> List[str]:
     # AI Dungeon and Kobold write them as one string with commas, and so does the Memory tab
     keys = [value] if isinstance(value, str) else [key for key in _list(value) if isinstance(key, str)]
-    return ','.join(keys).split(',')
+    return COMMAS.split(','.join(keys))
 
 
 def _opening(text: str) -> List[Dict[str, str]]:

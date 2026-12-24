@@ -8,6 +8,8 @@ from taleweaver.config import SAVE_LOCK, write_json
 
 # The name becomes a file name, so no slashes, dots or other surprises
 STORY_NAME = re.compile(r'[\w -]{1,50}')
+# Between a note's words, Chinese and Japanese keyboards have their own
+COMMAS = re.compile('[,，、]')
 
 
 @dataclass
@@ -88,12 +90,12 @@ def last_played(stories_dir: str, name: str) -> float:
     return os.path.getmtime(story_file(stories_dir, name))
 
 
-def free_name(stories_dir: str, name: str) -> str:
+def free_name(stories_dir: str, name: str, in_use: str = '') -> str:
     # Cut first, so the number still fits in the 50 letters
     name = name[:44].strip()
     taken = name
     number = 2
-    while story_exists(stories_dir, taken):
+    while story_exists(stories_dir, taken) or taken.lower() == in_use.lower():
         taken = f"{name} {number}"
         number += 1
     return taken

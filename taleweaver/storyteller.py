@@ -19,6 +19,8 @@ BUSY_WAITS = (1, 3, 6)
 LIST_TIMEOUT = 5
 THIS_PC = ('localhost', '127.0.0.1', '::1')
 NO_PROXIES = {'http': None, 'https': None, 'all': None}
+# Why a reply ended, when it ended too early
+CUT_OFF = ('length', 'content_filter')
 # These make pictures, sound or numbers, not a story
 OTHER_MODELS = re.compile(r'embed|image|imagen|veo|tts|audio|whisper|rerank', re.IGNORECASE)
 
@@ -66,7 +68,7 @@ class Storyteller:
         # No response_format, not every free provider takes it
         response = next(answer for answer in self._ask(system_prompt, messages) if answer)
         # Some free providers answer with no choices at all, the game treats it as empty
-        self.cut_off = bool(response.choices) and response.choices[0].finish_reason == 'length'
+        self.cut_off = bool(response.choices) and response.choices[0].finish_reason in CUT_OFF
         return response.choices[0].message.content if response.choices else ''
 
     def stream(self, system_prompt: str, messages: List[Dict[str, str]]) -> Iterator[str]:
@@ -125,8 +127,8 @@ class Storyteller:
                 if not chunk.choices:
                     continue
                 if chunk.choices[0].finish_reason:
-                    self.cut_off = chunk.choices[0].finish_reason == 'length'
-                if chunk.choices[0].delta.content:
+                    self.cut_off = chunk.choices[0].finish_reason in CUT_OFF
+                if chunk.choices[0].delta and chunk.choices[0].delta.content:
                     yield chunk.choices[0].delta.content
 
 

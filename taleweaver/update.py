@@ -107,6 +107,9 @@ def _update_from_github() -> None:
             copied = _copy_release(zip_path, '.')
         except zipfile.BadZipFile:
             raise UpdateError('The download is damaged, try again later.')
+        except OSError as e:
+            # Some files are new and some old by now, and that doesn't start
+            raise UpdateError(f"{e}\nRun the update again before you start TaleWeaver.")
     print(f"Updated {copied} files. Your stories and settings are kept.")
 
 

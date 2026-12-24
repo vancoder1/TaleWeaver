@@ -23,9 +23,10 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 
 # Create the environment, uv downloads Python 3.13 if it's missing
-if [ ! -x .venv/bin/python ]; then
+# One from another PC or a removed Python doesn't run anymore, so it's made again
+if ! .venv/bin/python -c "" >/dev/null 2>&1; then
     echo "Creating the environment with Python 3.13"
-    uv venv --python 3.13 .venv || { echo "Failed to create the environment."; exit 1; }
+    uv venv --python 3.13 --clear .venv || { echo "Failed to create the environment."; exit 1; }
 fi
 
 # Install requirements, this is quick when nothing changed

@@ -71,6 +71,10 @@ CARD_FILES = ['.png', '.json', '.charx']
 IDEAS = 6
 # Story names can have underscores, which Markdown would turn into italics
 MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
+# The page hides a <sigh> and the words after it, the few left out only style them
+UNKNOWN_TAG = re.compile(r'<(?=[a-z/!?])(?!/?(?:b|i|em|strong|br)\s*/?>)', re.IGNORECASE)
+# Can't be seen, and < in front of it isn't a tag anymore
+NO_TAG = '<\u2060'
 # Straight, curly, German, French and Japanese quotes, only shown in bold, never saved like that
 DIALOGUE = r'"[^"\n]+"|“[^”\n]+”|„[^“\n]+“|«[^»\n]+»|「[^」\n]+」|『[^』\n]+』'
 
@@ -117,28 +121,32 @@ def _story_chat(game: Game) -> gr.Chatbot:
 
 def _with_setting(game: Game, chat: List[Any]) -> List[Any]:
     # Gradio's Retry and Undo need a player line before the opening reply
-    opening = {'role': 'user', 'content': game.story.setting.strip() or game.story.name}
+    opening = {'role': 'user', 'content': _show_tags(game.story.setting.strip()) or game.story.name}
     # The last reply can still be coming in, it's new text every time
     return [opening] + [_bold_dialogue(message, _bold_cached) for message in chat[:-1]] + [_bold_dialogue(message, _bold) for message in chat[-1:]]
 
 
 def _bold_dialogue(message: Dict[str, Any], bold: Callable[[str], str]) -> Dict[str, Any]:
     if message['role'] != 'assistant':
-        return message
+        return {**message, 'content': _show_tags(message['content'])}
     return {**message, 'content': bold(message['content'])}
 
 
 def _bold(text: str) -> str:
     # A tag, as Markdown's ** isn't bold next to a letter, like in Chinese and Korean
-    return re.sub(f'({DIALOGUE})', r'<strong>\1</strong>', text)
+    return re.sub(f'({DIALOGUE})', r'<strong>\1</strong>', _show_tags(text))
+
+
+def _show_tags(text: str) -> str:
+    return UNKNOWN_TAG.sub(NO_TAG, text)
 
 
 # Every piece of a reply redraws the whole story, the old turns don't change
 _bold_cached = functools.lru_cache(maxsize=4096)(_bold)
 
 
-def _unbold_dialogue(text: str) -> str:
-    return re.sub(f'<strong>({DIALOGUE})</strong>', r'\1', text)
+def _plain_line(text: str) -> str:
+    return re.sub(f'<strong>({DIALOGUE})</strong>', r'\1', text).replace(NO_TAG, '<')
 
 
 def _memory_texts(game: Game) -> Tuple[str, str, str]:
@@ -383,7 +391,7 @@ class Page:
     def edit(self, opened: str, data: gr.EditData, request: gr.Request) -> Any:
         if data.value == data.previous_value:
             return gr.skip()
-        text = _unbold_dialogue(data.value)
+        text = _plain_line(data.value)
         try:
             self._check_page(request)
             messages = _with_setting(self.game, self.game.story.chat)[data.index:data.index + 1]
@@ -769,7 +777,8 @@ class Page:
     def add_book(self, path: str) -> Any:
         book_id = self.game.import_book(path)
         gr.Info(self.game.text('book_added', title=self.game.books()[book_id]))
-        return gr.Dropdown(choices=_book_choices(self.game), value=book_id)
+        # A story can have been missing this one
+        return gr.Dropdown(choices=_book_choices(self.game), value=book_id), _story_title(self.game)
 
     @_show_errors
     def delete_book(self, book_id: str) -> Any:
@@ -783,7 +792,7 @@ class Page:
         self.library_tab.select(**self.update_books)
         book_buttons = [self.delete_book_button, self.confirm_delete_book_button]
         self.book.change(self.show_book, self.book, [self.book_size, *book_buttons])
-        self.add_book_button.upload(self.add_book, self.add_book_button, self.book, show_progress_on=self.book)
+        self.add_book_button.upload(self.add_book, self.add_book_button, [self.book, self.story_title], show_progress_on=self.book)
         self.delete_book_button.click(self.ask_to_delete, None, book_buttons, queue=False)
         self.confirm_delete_book_button.click(self.delete_book, self.book, [self.book, self.story_title], concurrency_id='story')
 
@@ -847,11 +856,14 @@ class Page:
             self._say(gr.Markdown(elem_id='character-hint'), value='character_hint')
 
     @_show_errors
-    def show_characters(self, shown: Optional[str], playing: Optional[str]) -> Any:
+    def show_characters(self, shown: Optional[str], playing: Optional[str], name: Optional[str], character_backstory: Optional[str],
+                        character_picture: Optional[str]) -> Any:
         names = self.game.characters()
         selected = self.game.selected_character()
         # Keep what the player picked, unless that character is gone
-        shown = shown if shown in names else selected
+        # The boxes are None until the page has filled them in
+        new = shown is None and ((name or '').strip() or (character_backstory or '').strip() or character_picture)
+        shown = shown if shown in names or new else selected
         playing = playing if playing in names else selected
         return gr.Dropdown(choices=names, value=shown), gr.Dropdown(choices=names, value=playing)
 
@@ -874,7 +886,11 @@ class Page:
         return gr.Dropdown(value=None), None, '', ''
 
     @_show_errors
-    def save_character(self, name: str, character_backstory: str, character_picture: str) -> Any:
+    def save_character(self, name: str, character_backstory: str, character_picture: str, picked: Optional[str]) -> Any:
+        others = [other.lower() for other in self.game.characters() if other != picked]
+        # Linux can have a Bob and a bob, the one picked can always be changed
+        if name.strip() != picked and name.strip().lower() in others:
+            raise GameError(self.game.text('error_character_exists'))
         self.game.save_character(name, character_backstory, character_picture)
         gr.Info(self.game.text('character_saved', name=name.strip()))
         return (gr.Dropdown(choices=self.game.characters(), value=name.strip()), gr.Dropdown(choices=self.game.characters(), value=name.strip()),
@@ -887,7 +903,7 @@ class Page:
                 gr.Dropdown(choices=self.game.characters(), value=self.game.selected_character()))
 
     def _connect_characters(self) -> None:
-        self.update_characters = {'fn': self.show_characters, 'inputs': [self.characters, self.play_as],
+        self.update_characters = {'fn': self.show_characters, 'inputs': [self.characters, self.play_as, self.character_name, self.backstory, self.picture],
                                   'outputs': [self.characters, self.play_as]}
         self.characters_tab.select(**self.update_characters)
         self.library_tab.select(**self.update_characters)
@@ -897,7 +913,7 @@ class Page:
         self.import_character_button.upload(self.import_character, self.import_character_button, [self.characters, self.play_as])
         self.new_character_button.click(self.new_character, None, [self.characters, self.picture, self.character_name, self.backstory], queue=False)
         self.save_character_button.click(
-            self.save_character, [self.character_name, self.backstory, self.picture],
+            self.save_character, [self.character_name, self.backstory, self.picture, self.characters],
             [self.characters, self.play_as, self.story_title, self.download_card])
         self.delete_character_button.click(
             self.ask_to_delete, None, [self.delete_character_button, self.confirm_delete_character_button], queue=False)
