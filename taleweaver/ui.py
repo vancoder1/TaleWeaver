@@ -71,6 +71,10 @@ CARD_FILES = ['.png', '.json', '.charx']
 IDEAS = 6
 # Story names can have underscores, which Markdown would turn into italics
 MARKDOWN_SPECIAL = re.compile(r'([\\`*_{}\[\]<>()#+.!|~-])')
+# The page hides a <sigh> and what comes after it, the ones left out are for the look of the words
+UNKNOWN_TAG = re.compile(r'<(?=[a-z/!?])(?!/?(?:b|i|em|strong|br)\b)', re.IGNORECASE)
+# Can't be seen, and < in front of it isn't a tag anymore
+NO_TAG = '<\u2060'
 # Straight, curly, German, French and Japanese quotes, only shown in bold, never saved like that
 DIALOGUE = r'"[^"\n]+"|“[^”\n]+”|„[^“\n]+“|«[^»\n]+»|「[^」\n]+」|『[^』\n]+』'
 
@@ -117,28 +121,32 @@ def _story_chat(game: Game) -> gr.Chatbot:
 
 def _with_setting(game: Game, chat: List[Any]) -> List[Any]:
     # Gradio's Retry and Undo need a player line before the opening reply
-    opening = {'role': 'user', 'content': game.story.setting.strip() or game.story.name}
+    opening = {'role': 'user', 'content': _show_tags(game.story.setting.strip()) or game.story.name}
     # The last reply can still be coming in, it's new text every time
     return [opening] + [_bold_dialogue(message, _bold_cached) for message in chat[:-1]] + [_bold_dialogue(message, _bold) for message in chat[-1:]]
 
 
 def _bold_dialogue(message: Dict[str, Any], bold: Callable[[str], str]) -> Dict[str, Any]:
     if message['role'] != 'assistant':
-        return message
+        return {**message, 'content': _show_tags(message['content'])}
     return {**message, 'content': bold(message['content'])}
 
 
 def _bold(text: str) -> str:
     # A tag, as Markdown's ** isn't bold next to a letter, like in Chinese and Korean
-    return re.sub(f'({DIALOGUE})', r'<strong>\1</strong>', text)
+    return re.sub(f'({DIALOGUE})', r'<strong>\1</strong>', _show_tags(text))
+
+
+def _show_tags(text: str) -> str:
+    return UNKNOWN_TAG.sub(NO_TAG, text)
 
 
 # Every piece of a reply redraws the whole story, the old turns don't change
 _bold_cached = functools.lru_cache(maxsize=4096)(_bold)
 
 
-def _unbold_dialogue(text: str) -> str:
-    return re.sub(f'<strong>({DIALOGUE})</strong>', r'\1', text)
+def _plain_line(text: str) -> str:
+    return re.sub(f'<strong>({DIALOGUE})</strong>', r'\1', text).replace(NO_TAG, '<')
 
 
 def _memory_texts(game: Game) -> Tuple[str, str, str]:
@@ -383,7 +391,7 @@ class Page:
     def edit(self, opened: str, data: gr.EditData, request: gr.Request) -> Any:
         if data.value == data.previous_value:
             return gr.skip()
-        text = _unbold_dialogue(data.value)
+        text = _plain_line(data.value)
         try:
             self._check_page(request)
             messages = _with_setting(self.game, self.game.story.chat)[data.index:data.index + 1]
@@ -769,7 +777,8 @@ class Page:
     def add_book(self, path: str) -> Any:
         book_id = self.game.import_book(path)
         gr.Info(self.game.text('book_added', title=self.game.books()[book_id]))
-        return gr.Dropdown(choices=_book_choices(self.game), value=book_id)
+        # A story can have been missing this one
+        return gr.Dropdown(choices=_book_choices(self.game), value=book_id), _story_title(self.game)
 
     @_show_errors
     def delete_book(self, book_id: str) -> Any:
@@ -783,7 +792,7 @@ class Page:
         self.library_tab.select(**self.update_books)
         book_buttons = [self.delete_book_button, self.confirm_delete_book_button]
         self.book.change(self.show_book, self.book, [self.book_size, *book_buttons])
-        self.add_book_button.upload(self.add_book, self.add_book_button, self.book, show_progress_on=self.book)
+        self.add_book_button.upload(self.add_book, self.add_book_button, [self.book, self.story_title], show_progress_on=self.book)
         self.delete_book_button.click(self.ask_to_delete, None, book_buttons, queue=False)
         self.confirm_delete_book_button.click(self.delete_book, self.book, [self.book, self.story_title], concurrency_id='story')
 
