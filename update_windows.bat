@@ -1,5 +1,5 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal
 if not defined in_subprocess (cmd /k set in_subprocess=y ^& "%~f0" %*) & exit
 
 :: Change to project directory
