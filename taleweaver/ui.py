@@ -97,12 +97,11 @@ def _chat_mark(game: Game) -> str:
 def _story_title(game: Game) -> str:
     if not game.story:
         return ''
-    playing = game.text('playing_as', name=_escape_markdown(game.story.character['name']))
+    name = _escape_markdown(game.story.character['name'])
     title = _escape_markdown(game.story.book.get('title', ''))
+    playing = game.text('playing_in_book', name=name, title=title) if title else game.text('playing_as', name=name)
     if game.book_missing():
-        playing = f"{playing}\n\n{game.text('book_gone', title=title)}"
-    elif title:
-        playing = f"{playing}, {game.text('playing_in_book', title=title)}"
+        playing = f"{game.text('playing_as', name=name)}\n\n{game.text('book_gone', title=title)}"
     return f"## {_escape_markdown(game.story.name)}\n{playing}"
 
 
@@ -769,7 +768,7 @@ class Page:
     @_show_errors
     def add_book(self, path: str) -> Any:
         book_id = self.game.import_book(path)
-        gr.Info(self.game.text('imported', name=self.game.books()[book_id]))
+        gr.Info(self.game.text('book_added', title=self.game.books()[book_id]))
         return gr.Dropdown(choices=_book_choices(self.game), value=book_id)
 
     @_show_errors

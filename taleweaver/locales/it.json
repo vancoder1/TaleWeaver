@@ -17,7 +17,7 @@
     "action_hint": "Invio su una riga vuota fa proseguire la storia. Inizia con \"AI,\" (scritto proprio così, con lettere latine e virgola) per fare una domanda al master fuori dalla storia.",
     "empty_story": "Inizia una nuova storia o caricane una salvata dalla Libreria.",
     "playing_as": "Stai giocando come {name}",
-    "playing_in_book": "nel mondo di {title}",
+    "playing_in_book": "Stai giocando come {name}, nel mondo di {title}",
     "book_gone": "Il libro {title} non c'è più, quindi la storia continua senza. Aggiungi di nuovo lo stesso file nella libreria per riaverlo.",
 
     "memory_hint": "Man mano che la storia va avanti, il master riassume i turni più vecchi in questi capitoli e fatti, e li scrive in inglese. Correggi quello che ha sbagliato, per esempio qualcuno morto che torna in vita.",
@@ -65,6 +65,7 @@
     "no_book": "Nessun libro",
     "books": "Libri",
     "add_book": "Aggiungi un libro",
+    "book_added": "Il libro {title} è stato aggiunto.",
     "books_hint": "Accetta TXT, EPUB, FB2, PDF, DOCX, ODT, RTF, HTML e Markdown. Converti prima i MOBI e AZW3 in EPUB, per esempio con Calibre. Funziona meglio se il libro è in inglese o nella lingua della storia.",
     "book_size": "{title}: {size} caratteri",
     "start": "Inizia una nuova storia",

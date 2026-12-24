@@ -17,7 +17,7 @@
     "action_hint": "Entrée sur une ligne vide fait avancer l'histoire. Commencez par \"AI,\" (exactement ainsi) pour poser une question au maître du jeu en dehors de l'histoire.",
     "empty_story": "Commencez une nouvelle histoire ou chargez-en une sauvegardée dans la Bibliothèque.",
     "playing_as": "Vous jouez {name}",
-    "playing_in_book": "dans le monde de {title}",
+    "playing_in_book": "Vous jouez {name}, dans le monde de {title}",
     "book_gone": "Le livre {title} a disparu, l'histoire continue donc sans lui. Ajoutez de nouveau le même fichier dans la bibliothèque pour le retrouver.",
 
     "memory_hint": "Au fil de l'histoire, le maître du jeu résume les anciens tours dans ces chapitres et ces faits, et les écrit en anglais. Corrigez ce qu'il a mal compris, comme un mort qui revient.",
@@ -65,6 +65,7 @@
     "no_book": "Aucun livre",
     "books": "Livres",
     "add_book": "Ajouter un livre",
+    "book_added": "Le livre {title} a été ajouté.",
     "books_hint": "Accepte TXT, EPUB, FB2, PDF, DOCX, ODT, RTF, HTML et Markdown. Convertissez d'abord les MOBI et AZW3 en EPUB, par exemple avec Calibre. Fonctionne mieux si le livre est en anglais ou dans la langue de l'histoire.",
     "book_size": "{title} : {size} caractères",
     "start": "Commencer une nouvelle histoire",

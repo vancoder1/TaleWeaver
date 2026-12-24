@@ -17,8 +17,8 @@
     "action_hint": "在空行按回车会让故事继续。以 \"AI,\" 开头（必须是英文字母 AI 加英文逗号），可以向游戏主持人询问故事之外的事。",
     "empty_story": "开始一个新故事，或者从故事库里读取一个已保存的故事。",
     "playing_as": "你正在扮演{name}",
-    "playing_in_book": "在《{title}》的世界里",
-    "book_gone": "《{title}》这本书不见了，故事会在没有它的情况下继续。在书库里重新添加同一个文件就能找回它。",
+    "playing_in_book": "你正在《{title}》的世界里扮演{name}",
+    "book_gone": "《{title}》这本书不见了，故事会在没有它的情况下继续。在故事库里重新添加同一个文件就能找回它。",
 
     "memory_hint": "随着故事推进，游戏主持人会把较早的回合归纳成这些章节和要点，并用英文写下来。如果它写错了，比如让已经死去的人又回来了，请在这里改正。",
     "note_label": "给游戏主持人的备注",
@@ -65,6 +65,7 @@
     "no_book": "不用书",
     "books": "书籍",
     "add_book": "添加一本书",
+    "book_added": "已添加《{title}》。",
     "books_hint": "支持 TXT、EPUB、FB2、PDF、DOCX、ODT、RTF、HTML 和 Markdown。MOBI 和 AZW3 请先转成 EPUB，比如用 Calibre。书是英文或与故事同一种语言时效果最好。",
     "book_size": "{title}：{size} 个字符",
     "start": "开始新故事",

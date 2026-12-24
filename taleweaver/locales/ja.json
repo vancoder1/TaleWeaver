@@ -17,7 +17,7 @@
     "action_hint": "空の行で Enter を押すと物語が続きます。物語の外でゲームマスターに質問したいときは、\"AI,\" から書き始めてください（半角英字の AI と半角のカンマ）。",
     "empty_story": "新しい物語を始めるか、ライブラリから保存済みの物語を読み込んでください。",
     "playing_as": "{name} としてプレイ中",
-    "playing_in_book": "『{title}』の世界",
+    "playing_in_book": "『{title}』の世界で {name} としてプレイ中",
     "book_gone": "『{title}』が見つからないので、物語は本なしで続きます。ライブラリで同じファイルをもう一度追加すると元に戻ります。",
 
     "memory_hint": "物語が進むと、ゲームマスターは古いターンをこの章と事実にまとめ、英語で書き込みます。間違っているところは直してください。たとえば、死んだ人が生き返っている場合などです。",
@@ -65,6 +65,7 @@
     "no_book": "本なし",
     "books": "本",
     "add_book": "本を追加",
+    "book_added": "『{title}』を追加しました。",
     "books_hint": "TXT、EPUB、FB2、PDF、DOCX、ODT、RTF、HTML、Markdown に対応しています。MOBI と AZW3 は先に Calibre などで EPUB に変換してください。本が英語か物語と同じ言語のときに一番うまく動きます。",
     "book_size": "{title}：{size} 文字",
     "start": "新しい物語を始める",

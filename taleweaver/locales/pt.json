@@ -17,7 +17,7 @@
     "action_hint": "Enter em uma linha vazia continua a história. Comece com \"AI,\" (exatamente assim) para perguntar algo ao narrador fora da história.",
     "empty_story": "Comece uma história nova ou carregue uma salva na Biblioteca.",
     "playing_as": "Jogando como {name}",
-    "playing_in_book": "no mundo de {title}",
+    "playing_in_book": "Jogando como {name}, no mundo de {title}",
     "book_gone": "O livro {title} sumiu, então a história continua sem ele. Adicione o mesmo arquivo de novo na biblioteca para trazê-lo de volta.",
 
     "memory_hint": "Conforme a história avança, o narrador resume os turnos antigos nestes capítulos e fatos, e os escreve em inglês. Corrija o que ele errar, como alguém que morreu e voltou.",
@@ -65,6 +65,7 @@
     "no_book": "Sem livro",
     "books": "Livros",
     "add_book": "Adicionar um livro",
+    "book_added": "O livro {title} foi adicionado.",
     "books_hint": "Aceita TXT, EPUB, FB2, PDF, DOCX, ODT, RTF, HTML e Markdown. Converta antes MOBI e AZW3 para EPUB, por exemplo com o Calibre. Funciona melhor se o livro estiver em inglês ou no idioma da história.",
     "book_size": "{title}: {size} caracteres",
     "start": "Começar uma nova história",

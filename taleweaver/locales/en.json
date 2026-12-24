@@ -17,7 +17,7 @@
     "action_hint": "Enter on an empty line continues the story. Start with \"AI,\" to ask the game master something outside the story.",
     "empty_story": "Start a new story or load a saved one in the Library.",
     "playing_as": "Playing as {name}",
-    "playing_in_book": "in the world of {title}",
+    "playing_in_book": "Playing as {name}, in the world of {title}",
     "book_gone": "The book {title} is missing, so the story goes on without it. Add the same file again in the Library to bring it back.",
 
     "memory_hint": "The game master folds older turns into these chapters and facts as the story goes on, and writes them in English. Fix anything it got wrong, like someone who died coming back.",
@@ -65,6 +65,7 @@
     "no_book": "No book",
     "books": "Books",
     "add_book": "Add a book",
+    "book_added": "{title} is on the shelf now.",
     "books_hint": "Takes TXT, EPUB, FB2, PDF, DOCX, ODT, RTF, HTML and Markdown. Convert MOBI and AZW3 to EPUB first, with Calibre for example. Works best when the book is in English or in the language of the story.",
     "book_size": "{title}: {size} characters",
     "start": "Start a new story",

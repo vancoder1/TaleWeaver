@@ -59,7 +59,7 @@ class Config:
         with SAVE_LOCK:
             # Only now, the start script reads the settings before the game does
             if self.broken_path and not self.broken_moved:
-                _replace(self.settings_path, self.broken_path)
+                replace_file(self.settings_path, self.broken_path)
                 self.broken_moved = True
             settings = copy.deepcopy(self.settings)
             section = settings
@@ -80,10 +80,10 @@ def write_json(path: str, data: Dict[str, Any]) -> None:
             f.flush()
             os.fsync(f.fileno())
         # Swapped in only when it's whole, so a crash never leaves half a file
-        _replace(f"{path}.tmp", path)
+        replace_file(f"{path}.tmp", path)
 
 
-def _replace(path: str, new_path: str) -> None:
+def replace_file(path: str, new_path: str) -> None:
     for _ in range(SAVE_TRIES - 1):
         try:
             os.replace(path, new_path)

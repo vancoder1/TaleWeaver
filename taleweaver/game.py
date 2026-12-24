@@ -394,11 +394,12 @@ class Game:
 
     def import_book(self, path: str) -> str:
         try:
-            title, text = read_book(self._read_upload(path, 'error_book_big', MAX_BOOK_BYTES), _file_name(path))
+            data = self._read_upload(path, 'error_book_big', MAX_BOOK_BYTES)
+            title, text = read_book(data, path)
         except BookError as e:
             raise GameError(self.text(e.key))
         try:
-            book_id = add_book(self._books_dir(), title, text)
+            book_id = add_book(self._books_dir(), data, title, text)
         except sqlite3.Error as e:
             logger.error(f"Failed to save the book {title}: {e}")
             raise GameError(self.text('error_file', problem=str(e)))
@@ -879,11 +880,13 @@ class Game:
         story = self._current_story()
         place = self._books_dir(), story.book['id']
         try:
-            if not chat:
-                hero = f"{story.character['name']} {story.character['backstory']}"
-                found = find_passages(*place, story.setting, hero, room) if story.setting.strip() else []
-                return found or opening(*place, room)
-            return find_passages(*place, *_action_and_reply(messages, chat), room)
+            action, reply = _action_and_reply(messages, chat)
+            if reply:
+                return find_passages(*place, action, reply, room)
+            # Nothing is told yet, so the setting and the hero say what the story is about
+            action = f"{action} {story.setting}"
+            hero = f"{story.character['name']} {story.character['backstory']}"
+            return action.strip() and find_passages(*place, action, hero, room) or opening(*place, room)
         except (sqlite3.Error, OSError) as e:
             # The story can go on without its book
             logger.error(f"Failed to search the book {story.book['title']}: {e}")

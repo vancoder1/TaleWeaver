@@ -8,6 +8,8 @@ from contextlib import closing
 from pathlib import Path
 from typing import Dict, Iterable, Iterator, List, Tuple
 
+from taleweaver.config import replace_file
+
 from loguru import logger
 
 # Checked on 90 questions about 10 books, longer or shorter ones don't find more
@@ -16,6 +18,12 @@ PASSAGE_CHARS = 800
 WORD_CHARS = 5
 # The best ones for the action and for the turns before it, added up
 BEST_PASSAGES = 200
+# Two long replies have fewer, a pasted chapter would take seconds
+MAX_SEARCH_WORDS = 300
+# In stories almost no passage has under 0.6, contents and title pages under 0.4
+LOWER_CASE_SHARE = 0.4
+FEW_WORDS = 20
+STRESS_MARK = '\u0301'
 WORDS = re.compile(r'[^\W_]+')
 # Chinese, Japanese and Korean words don't stand apart, their letters go in pairs
 PAIRED_LETTERS = re.compile(r'[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]+')
@@ -23,22 +31,22 @@ SENTENCE_ENDS = re.compile(r'[.!?…]["”’»)]*\s|[。！？][」』”]*')
 BOOK_ID = re.compile(r'[0-9a-f]{16}')
 TABLES = '''
 CREATE TABLE book (title TEXT, size INTEGER);
-CREATE TABLE passages (id INTEGER PRIMARY KEY, text TEXT);
+CREATE TABLE passages (id INTEGER PRIMARY KEY, text TEXT, story INTEGER);
 CREATE VIRTUAL TABLE search USING fts5(words, content='', tokenize='unicode61 remove_diacritics 2');
 '''
 
 
-def add_book(books_dir: str, title: str, text: str) -> str:
-    # By its text, so the same book added again is still the one its stories know
-    book_id = hashlib.sha256(text.encode('utf-8', 'replace')).hexdigest()[:16]
-    if book_exists(books_dir, book_id):
+def add_book(books_dir: str, data: bytes, title: str, text: str) -> str:
+    # By its file, so the same one added again is still the book its stories know
+    book_id = hashlib.sha256(data).hexdigest()[:16]
+    if book_id in list_books(books_dir):
         return book_id
     os.makedirs(books_dir, exist_ok=True)
     handle, unfinished = tempfile.mkstemp('.tmp', dir=books_dir)
     os.close(handle)
     try:
         _write(unfinished, title, text)
-        os.replace(unfinished, _book_file(books_dir, book_id))
+        replace_file(unfinished, _book_file(books_dir, book_id))
     finally:
         if os.path.exists(unfinished):
             os.remove(unfinished)
@@ -52,9 +60,15 @@ def _write(path: str, title: str, text: str) -> None:
     with closing(sqlite3.connect(path)) as book:
         book.executescript(TABLES)
         book.execute('INSERT INTO book VALUES (?, ?)', (title, len(text)))
-        for number, passage in enumerate(_passages(text)):
-            book.execute('INSERT INTO passages VALUES (?, ?)', (number, passage))
-            book.execute('INSERT INTO search (rowid, words) VALUES (?, ?)', (number, ' '.join(_words(passage))))
+        passages = list(_passages(text))
+        story = {number for number, passage in enumerate(passages) if not _is_contents(passage)}
+        # A book all in capitals looks like that from start to end
+        if len(story) * 2 < len(passages):
+            story = set(range(len(passages)))
+        for number, passage in enumerate(passages):
+            book.execute('INSERT INTO passages VALUES (?, ?, ?)', (number, passage, number in story))
+            if number in story:
+                book.execute('INSERT INTO search (rowid, words) VALUES (?, ?)', (number, ' '.join(_words(passage))))
         book.commit()
 
 
@@ -89,8 +103,8 @@ def trash_book(books_dir: str, trash_dir: str, book_id: str) -> None:
 
 
 def find_passages(books_dir: str, book_id: str, action: str, context: str, room: int) -> List[str]:
-    action_words = dict.fromkeys(_words(action))
-    context_words = [word for word in dict.fromkeys(_words(context)) if word not in action_words]
+    action_words = list(dict.fromkeys(_words(action)))[:MAX_SEARCH_WORDS]
+    context_words = [word for word in dict.fromkeys(_words(context)) if word not in action_words][:MAX_SEARCH_WORDS]
     with closing(_open(books_dir, book_id)) as book:
         scores = _scores(book, action_words)
         for number, score in _scores(book, context_words).items():
@@ -102,8 +116,8 @@ def find_passages(books_dir: str, book_id: str, action: str, context: str, room:
 
 def opening(books_dir: str, book_id: str, room: int) -> List[str]:
     with closing(_open(books_dir, book_id)) as book:
-        # More than fit, _fitting() stops in time
-        return [text for _, text in _fitting(book, range(room // 100 + 1), room)]
+        numbers = [number for number, in book.execute('SELECT id FROM passages WHERE story ORDER BY id LIMIT 50')]
+        return [text for _, text in _fitting(book, numbers, room)]
 
 
 def _open(books_dir: str, book_id: str) -> sqlite3.Connection:
@@ -152,9 +166,16 @@ def _passages(text: str) -> Iterator[str]:
         yield passage
 
 
+def _is_contents(passage: str) -> bool:
+    words = [word for word in WORDS.findall(passage) if word[0].isupper() or word[0].islower()]
+    return len(words) >= FEW_WORDS and sum(word[0].islower() for word in words) < len(words) * LOWER_CASE_SHARE
+
+
 def _words(text: str) -> List[str]:
     words = []
-    for word in WORDS.findall(unicodedata.normalize('NFKC', text).lower()):
+    # Stress marks are only in schoolbooks, and most books write е for ё
+    text = unicodedata.normalize('NFKC', text).lower().replace(STRESS_MARK, '').replace('ё', 'е')
+    for word in WORDS.findall(text):
         start = 0
         for match in PAIRED_LETTERS.finditer(word):
             if match.start() > start:
