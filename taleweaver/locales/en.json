@@ -155,6 +155,7 @@
     "error_memory_changed": "The story moved on since this tab was opened, so nothing was changed. Copy what you typed, open another tab and come back to see the new memory.",
     "error_too_far_back": "That's as far back as Retry and Undo go, the older part is already in the game master's memory.",
     "error_character_name": "Use up to 50 letters, numbers, spaces and dashes for the character's name.",
+    "error_character_exists": "There's already a character with that name. Pick them in the list to change them, or use another name.",
     "error_character_not_found": "Pick a character to play, or make one in Characters.",
     "error_file": "TaleWeaver couldn't open or save a file. Another program may be using it, or the disk is full. {problem}",
     "error_picture": "That picture couldn't be opened, try a PNG or JPG.",

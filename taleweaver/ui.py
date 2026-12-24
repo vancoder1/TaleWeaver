@@ -847,11 +847,12 @@ class Page:
             self._say(gr.Markdown(elem_id='character-hint'), value='character_hint')
 
     @_show_errors
-    def show_characters(self, shown: Optional[str], playing: Optional[str]) -> Any:
+    def show_characters(self, shown: Optional[str], playing: Optional[str], name: str, character_backstory: str) -> Any:
         names = self.game.characters()
         selected = self.game.selected_character()
         # Keep what the player picked, unless that character is gone
-        shown = shown if shown in names else selected
+        new = shown is None and (name.strip() or character_backstory.strip())
+        shown = shown if shown in names or new else selected
         playing = playing if playing in names else selected
         return gr.Dropdown(choices=names, value=shown), gr.Dropdown(choices=names, value=playing)
 
@@ -874,7 +875,10 @@ class Page:
         return gr.Dropdown(value=None), None, '', ''
 
     @_show_errors
-    def save_character(self, name: str, character_backstory: str, character_picture: str) -> Any:
+    def save_character(self, name: str, character_backstory: str, character_picture: str, picked: Optional[str]) -> Any:
+        others = [other.lower() for other in self.game.characters() if other != picked]
+        if name.strip().lower() in others:
+            raise GameError(self.game.text('error_character_exists'))
         self.game.save_character(name, character_backstory, character_picture)
         gr.Info(self.game.text('character_saved', name=name.strip()))
         return (gr.Dropdown(choices=self.game.characters(), value=name.strip()), gr.Dropdown(choices=self.game.characters(), value=name.strip()),
@@ -887,7 +891,7 @@ class Page:
                 gr.Dropdown(choices=self.game.characters(), value=self.game.selected_character()))
 
     def _connect_characters(self) -> None:
-        self.update_characters = {'fn': self.show_characters, 'inputs': [self.characters, self.play_as],
+        self.update_characters = {'fn': self.show_characters, 'inputs': [self.characters, self.play_as, self.character_name, self.backstory],
                                   'outputs': [self.characters, self.play_as]}
         self.characters_tab.select(**self.update_characters)
         self.library_tab.select(**self.update_characters)
@@ -897,7 +901,7 @@ class Page:
         self.import_character_button.upload(self.import_character, self.import_character_button, [self.characters, self.play_as])
         self.new_character_button.click(self.new_character, None, [self.characters, self.picture, self.character_name, self.backstory], queue=False)
         self.save_character_button.click(
-            self.save_character, [self.character_name, self.backstory, self.picture],
+            self.save_character, [self.character_name, self.backstory, self.picture, self.characters],
             [self.characters, self.play_as, self.story_title, self.download_card])
         self.delete_character_button.click(
             self.ask_to_delete, None, [self.delete_character_button, self.confirm_delete_character_button], queue=False)

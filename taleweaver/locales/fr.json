@@ -155,6 +155,7 @@
     "error_memory_changed": "L'histoire a avancé depuis l'ouverture de cet onglet, rien n'a donc été modifié. Copiez votre texte, ouvrez un autre onglet puis revenez pour voir la nouvelle mémoire.",
     "error_too_far_back": "« Réessayer » et « Annuler » ne remontent pas plus loin : la partie plus ancienne est déjà dans la mémoire du maître du jeu.",
     "error_character_name": "Utilisez jusqu'à 50 lettres, chiffres, espaces et tirets pour le nom du personnage.",
+    "error_character_exists": "Il existe déjà un personnage de ce nom. Choisissez-le dans la liste pour le modifier, ou prenez un autre nom.",
     "error_character_not_found": "Choisissez un personnage à jouer, ou créez-en un dans Personnages.",
     "error_file": "Impossible d'ouvrir ou d'enregistrer un fichier. Un autre programme l'utilise peut-être, ou le disque est plein. {problem}",
     "error_picture": "Impossible d'ouvrir cette image, essayez un PNG ou un JPG.",

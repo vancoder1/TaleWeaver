@@ -155,6 +155,7 @@
     "error_memory_changed": "La storia è andata avanti da quando hai aperto questa scheda, quindi non è stato cambiato nulla. Copia ciò che hai scritto, apri un'altra scheda e torna qui per vedere la nuova memoria.",
     "error_too_far_back": "Più indietro di così Riprova e Annulla non vanno: la parte più vecchia è già nella memoria del master.",
     "error_character_name": "Per il nome del personaggio usa fino a 50 tra lettere, numeri, spazi e trattini.",
+    "error_character_exists": "Esiste già un personaggio con questo nome. Sceglilo dall'elenco per modificarlo o usa un altro nome.",
     "error_character_not_found": "Scegli un personaggio con cui giocare, oppure creane uno in Personaggi.",
     "error_file": "Non è stato possibile aprire o salvare un file. Forse lo sta usando un altro programma, o il disco è pieno. {problem}",
     "error_picture": "Non è stato possibile aprire l'immagine, prova con un PNG o JPG.",

@@ -155,6 +155,7 @@
     "error_memory_changed": "La historia avanzó desde que abriste esta pestaña, así que no se cambió nada. Copia lo que escribiste, abre otra pestaña y vuelve para ver la memoria nueva.",
     "error_too_far_back": "«Reintentar» y «Deshacer» no llegan más atrás: la parte anterior ya está en la memoria del narrador.",
     "error_character_name": "Usa hasta 50 letras, números, espacios y guiones en el nombre del personaje.",
+    "error_character_exists": "Ya hay un personaje con ese nombre. Elígelo en la lista para cambiarlo o usa otro nombre.",
     "error_character_not_found": "Elige un personaje para jugar o crea uno en Personajes.",
     "error_file": "No se pudo abrir o guardar un archivo. Puede que otro programa lo esté usando o que el disco esté lleno. {problem}",
     "error_picture": "No se pudo abrir esa imagen, prueba con un PNG o JPG.",
