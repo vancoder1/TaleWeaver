@@ -50,8 +50,8 @@ HTML_FILES = ('.html', '.htm', '.xhtml')
 # Pictures are most of an RTF, as long rows of hex digits
 RTF_PICTURE = re.compile(rb'[0-9a-fA-F\s]{200,}')
 FB2_PICTURE = re.compile(rb'<binary\b[^<]*</binary>')
-# What a page says about itself, the guess goes by it
-NAMED_ENCODING = re.compile(rb'(charset|encoding)\s*=', re.IGNORECASE)
+# What a page says about itself, the guess goes by it. UTF-8 was tried already
+NAMED_ENCODING = re.compile(rb'(charset|encoding)\s*=\s*["\']?(?!utf|["\'\s])', re.IGNORECASE)
 LETTER_ROW = re.compile(rb'[\x80-\xff]{4,}')
 XML_ENCODING = re.compile(rb'<\?xml[^>]*encoding=["\']([\w-]+)')
 # Only there for the look of a line, they'd hide words from the search
